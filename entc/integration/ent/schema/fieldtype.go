@@ -20,22 +20,14 @@ import (
 	"github.com/neko-sc/ent/dialect/sql"
 	"github.com/neko-sc/ent/entc/integration/ent/role"
 	"github.com/neko-sc/ent/schema/field"
-
-	"github.com/google/uuid"
 )
 
-// FieldType holds the schema definition for the FieldType entity.
-// used for testing field types.
 type FieldType struct {
 	ent.Schema
 }
 
-// Fields of the File.
 func (FieldType) Fields() []ent.Field { //nolint:funlen
 	return []ent.Field{
-		// ----------------------------------------------------------------------------
-		// Basic types
-
 		field.Int("int"),
 		field.Int8("int8"),
 		field.Int16("int16"),
@@ -90,9 +82,6 @@ func (FieldType) Fields() []ent.Field { //nolint:funlen
 		field.Float32("optional_float32").
 			Optional(),
 
-		// ----------------------------------------------------------------------------
-		// Dialect-specific types
-
 		field.Text("text").
 			Optional().
 			SchemaType(map[string]string{}),
@@ -139,9 +128,6 @@ func (FieldType) Fields() []ent.Field { //nolint:funlen
 			Optional().
 			Sensitive().
 			SchemaType(map[string]string{}),
-
-		// ----------------------------------------------------------------------------
-		// Custom Go types
 
 		field.StringAs[StringScanner]("string_scanner").
 			Nillable().
@@ -230,9 +216,9 @@ func (FieldType) Fields() []ent.Field { //nolint:funlen
 		field.EnumAs[role.Priority]("priority").
 			Values(role.Priority(0).Values()...).
 			Optional(),
-		field.UUID[uuid.UUID]("optional_uuid").
+		field.UUID("optional_uuid").
 			Optional(),
-		field.UUID[uuid.UUID]("nillable_uuid").
+		field.UUID("nillable_uuid").
 			Optional().
 			Nillable(),
 		field.Strings("strings").
@@ -338,12 +324,10 @@ type Triple struct {
 	E [3]string
 }
 
-// Value implements the driver Valuer interface.
 func (t Triple) Value() (driver.Value, error) {
 	return fmt.Sprintf("(%s,%s,%s)", t.E[0], t.E[1], t.E[2]), nil
 }
 
-// Scan implements the Scanner interface.
 func (t *Triple) Scan(value any) (err error) {
 	switch v := value.(type) {
 	case nil:
@@ -363,7 +347,6 @@ type Pair struct {
 	K, V []byte
 }
 
-// Value implements the driver Valuer interface.
 func (p Pair) Value() (driver.Value, error) {
 	var b bytes.Buffer
 	if err := gob.NewEncoder(&b).Encode(p); err != nil {
@@ -372,7 +355,6 @@ func (p Pair) Value() (driver.Value, error) {
 	return b.Bytes(), nil
 }
 
-// Scan implements the Scanner interface.
 func (p *Pair) Scan(value any) (err error) {
 	switch v := value.(type) {
 	case nil:
@@ -402,7 +384,6 @@ func DefaultLink() *Link {
 	return &Link{URL: u}
 }
 
-// Scan implements the Scanner interface.
 func (l *Link) Scan(value any) (err error) {
 	switch v := value.(type) {
 	case nil:
@@ -416,7 +397,6 @@ func (l *Link) Scan(value any) (err error) {
 	return
 }
 
-// Value implements the driver Valuer interface.
 func (l Link) Value() (driver.Value, error) {
 	if l.URL == nil {
 		return nil, nil
@@ -428,7 +408,6 @@ type MAC struct {
 	net.HardwareAddr
 }
 
-// Scan implements the Scanner interface.
 func (m *MAC) Scan(value any) (err error) {
 	switch v := value.(type) {
 	case nil:
@@ -442,14 +421,12 @@ func (m *MAC) Scan(value any) (err error) {
 	return
 }
 
-// Value implements the driver Valuer interface.
 func (m MAC) Value() (driver.Value, error) {
-	return m.HardwareAddr.String(), nil
+	return m.String(), nil
 }
 
 type StringScanner string
 
-// Scan implements the Scanner interface.
 func (s *StringScanner) Scan(value any) (err error) {
 	switch v := value.(type) {
 	case nil:
@@ -461,7 +438,6 @@ func (s *StringScanner) Scan(value any) (err error) {
 	return
 }
 
-// Value implements the driver Valuer interface.
 func (s StringScanner) Value() (driver.Value, error) {
 	return string(s), nil
 }
@@ -485,7 +461,6 @@ func (b *BigInt) Scan(src any) error {
 	if b.Int == nil {
 		b.Int = big.NewInt(0)
 	}
-	// Value came in a floating point format.
 	if strings.ContainsAny(i.String, ".+e") {
 		f := big.NewFloat(0)
 		if _, err := fmt.Sscan(i.String, f); err != nil {

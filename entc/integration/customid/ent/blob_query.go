@@ -11,8 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect"
 	"github.com/neko-sc/ent/dialect/sql"
@@ -717,22 +717,22 @@ func (_q *BlobQuery) loadLinks(ctx context.Context, query *BlobQuery, nodes []*B
 			if err != nil {
 				return nil, err
 			}
-			return append([]any{new(uuid.UUID)}, values...), nil
+			return append([]any{new(*uuid.UUID)}, values...), nil
 		}
 		spec.Assign = func(columns []string, values []any) error {
 			var outValue uuid.UUID
 
-			if value, ok := values[0].(*uuid.UUID); !ok {
+			if value, ok := values[0].(**uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for edge id", values[0])
-			} else {
-				outValue = *value
+			} else if value != nil && *value != nil {
+				outValue = **value
 			}
 			var inValue uuid.UUID
 
-			if value, ok := values[1].(*uuid.UUID); !ok {
+			if value, ok := values[1].(**uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for edge id", values[1])
-			} else {
-				inValue = *value
+			} else if value != nil && *value != nil {
+				inValue = **value
 			}
 			orderedIDs[outValue] = append(orderedIDs[outValue], inValue)
 			if !nids[inValue] {

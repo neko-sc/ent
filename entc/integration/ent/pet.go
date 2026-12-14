@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 	time2 "time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect/sql"
 	"github.com/neko-sc/ent/entc/integration/ent/entity"
@@ -120,7 +120,7 @@ func (*Pet) scanValues(columns []string) ([]any, error) {
 		case pet.FieldOptionalTime:
 			values[i] = new(*time2.Time)
 		case pet.FieldUUID:
-			values[i] = new(uuid.UUID)
+			values[i] = new(*uuid.UUID)
 		case pet.ForeignKeys[0]: // user_pets
 			values[i] = new(*int)
 		case pet.ForeignKeys[1]: // user_team
@@ -162,10 +162,11 @@ func (_m *Pet) assignValues(columns []string, values []any) error {
 				_m.Name = **value
 			}
 		case pet.FieldUUID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
+
+			if value, ok := values[i].(**uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field uuid", values[i])
-			} else if value != nil {
-				_m.UUID = *value
+			} else if value != nil && *value != nil {
+				_m.UUID = **value
 			}
 		case pet.FieldNickname:
 

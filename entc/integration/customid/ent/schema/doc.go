@@ -6,8 +6,8 @@ package schema
 import (
 	"database/sql/driver"
 	"fmt"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect"
 	"github.com/neko-sc/ent/schema/edge"
@@ -16,12 +16,10 @@ import (
 	"github.com/neko-sc/atlas/sql/postgres"
 )
 
-// Doc holds the schema definition for the Doc entity.
 type Doc struct {
 	ent.Schema
 }
 
-// Fields of the Doc.
 func (Doc) Fields() []ent.Field {
 	return []ent.Field{
 		field.StringAs[DocID]("id").
@@ -30,7 +28,7 @@ func (Doc) Fields() []ent.Field {
 			Unique().
 			Immutable().
 			DefaultFunc(func() DocID {
-				return DocID(uuid.NewString())
+				return DocID(uuid.New().String())
 			}).
 			SchemaType(map[string]string{
 				dialect.Postgres: postgres.TypeUUID,
@@ -40,7 +38,6 @@ func (Doc) Fields() []ent.Field {
 	}
 }
 
-// Edges of the Doc.
 func (Doc) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("children", Doc.Type).
@@ -52,7 +49,6 @@ func (Doc) Edges() []ent.Edge {
 
 type DocID string
 
-// Scan implements the Scanner interface.
 func (s *DocID) Scan(value any) (err error) {
 	switch v := value.(type) {
 	case nil:
@@ -66,7 +62,6 @@ func (s *DocID) Scan(value any) (err error) {
 	return
 }
 
-// Value implements the driver Valuer interface.
 func (s DocID) Value() (driver.Value, error) {
 	return string(s), nil
 }

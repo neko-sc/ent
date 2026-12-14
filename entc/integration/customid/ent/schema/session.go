@@ -6,20 +6,17 @@ package schema
 import (
 	"database/sql/driver"
 	"fmt"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/schema/edge"
 	"github.com/neko-sc/ent/schema/field"
 )
 
-// Session holds the schema definition for the Session entity.
 type Session struct {
 	ent.Schema
 }
 
-// Fields of the Session.
 func (Session) Fields() []ent.Field {
 	return []ent.Field{
 		field.BytesAs[ID]("id").
@@ -28,7 +25,6 @@ func (Session) Fields() []ent.Field {
 	}
 }
 
-// Edges of the Session.
 func (Session) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("device", Device.Type).
@@ -37,12 +33,10 @@ func (Session) Edges() []ent.Edge {
 	}
 }
 
-// Device holds the schema definition for the Device entity.
 type Device struct {
 	ent.Schema
 }
 
-// Fields of the Device.
 func (Device) Fields() []ent.Field {
 	return []ent.Field{
 		field.BytesAs[ID]("id").
@@ -51,7 +45,6 @@ func (Device) Fields() []ent.Field {
 	}
 }
 
-// Edges of the Device.
 func (Device) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("active_session", Session.Type).
@@ -64,7 +57,7 @@ type ID [64]byte
 
 func NewID() ID {
 	var id [64]byte
-	copy(id[:], uuid.NewString()+uuid.NewString()+uuid.NewString()+uuid.NewString())
+	copy(id[:], uuid.New().String()+uuid.New().String()+uuid.New().String()+uuid.New().String())
 	return id
 }
 

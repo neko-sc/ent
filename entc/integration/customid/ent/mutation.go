@@ -9,8 +9,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/entc/integration/customid/ent/entity"
 	schema2 "github.com/neko-sc/ent/entc/integration/customid/ent/schema"

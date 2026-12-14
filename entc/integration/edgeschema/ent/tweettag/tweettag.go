@@ -7,8 +7,8 @@ package tweettag
 
 import (
 	time2 "time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect/sql/sqlgraph"
 	"github.com/neko-sc/ent/entc/integration/edgeschema/ent/entity"

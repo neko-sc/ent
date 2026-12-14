@@ -4,7 +4,8 @@
 package schema
 
 import (
-	"github.com/google/uuid"
+	"uuid"
+
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect/entsql"
 	"github.com/neko-sc/ent/schema"
@@ -13,12 +14,10 @@ import (
 	"github.com/neko-sc/ent/schema/index"
 )
 
-// User holds the schema definition for the User entity.
 type User struct {
 	ent.Schema
 }
 
-// Fields of the User.
 func (User) Fields() []ent.Field {
 	return []ent.Field{
 		field.Int("id").
@@ -35,7 +34,7 @@ func (User) Fields() []ent.Field {
 		field.String("renamed").
 			Optional(),
 		field.String("old_token").
-			DefaultFunc(uuid.NewString),
+			DefaultFunc(func() string { return uuid.New().String() }),
 		field.Bytes("blob").
 			Optional().
 			MaxLen(255),
@@ -78,7 +77,6 @@ type Car struct {
 	ent.Schema
 }
 
-// Annotations of the Car.
 func (Car) Annotations() []schema.Annotation {
 	return []schema.Annotation{
 		entsql.Annotation{Table: "Car"},

@@ -7,8 +7,8 @@ package ent
 
 import (
 	time2 "time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent/entc/integration/customid/ent/account"
 	"github.com/neko-sc/ent/entc/integration/customid/ent/blob"
 	"github.com/neko-sc/ent/entc/integration/customid/ent/bloblink"

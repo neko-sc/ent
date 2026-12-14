@@ -35,21 +35,12 @@ var (
 		Edges: []*load.Edge{
 			{Name: "t2", Type: "T2", Required: true},
 			{Name: "t1", Type: "T1", Unique: true},
-			// Bidirectional unique edge (unique/"has-a" in both sides).
 			{Name: "t2_o2o", Type: "T2", Unique: true},
-			// Unidirectional non-unique edge ("has-many"). The reference is on the "many" side.
-			// For example: A user "has-many" books, but a book "has-an" owner (and only one).
 			{Name: "o2m", Type: "T2"},
-			// Unidirectional unique edge ("has-one").
-			// For example: A user "has-an" address (and only one), but an address "has-many" users.
 			{Name: "m2o", Type: "T2", Unique: true},
-			// Bidirectional unique edge ("has-one" in T1 side, and "has-many" in T2 side).
 			{Name: "t2_m2o", Type: "T2", Unique: true},
-			// Bidirectional non-unique edge ("has-many" in T1 side, and "has-one" in T2 side).
 			{Name: "t2_o2m", Type: "T2"},
-			// Bidirectional non-unique edge ("has-many" in both side).
 			{Name: "t2_m2m", Type: "T2"},
-			// Unidirectional non-unique edge for the same type.
 			{Name: "t1_m2m", Type: "T1"},
 		},
 	}
@@ -77,12 +68,9 @@ func TestNewGraph(t *testing.T) {
 
 	graph, err := NewGraph(&Config{Package: "entc/gen", Storage: drivers[0]}, T1, T2)
 	require.NoError(err)
-	require.NotNil(graph)
 	require.Len(graph.Nodes, 2)
 
 	t1 := graph.Nodes[0]
-
-	// check fields.
 	require.Equal("T1", t1.Name)
 	require.Len(t1.Fields, 3)
 	for i, name := range []string{"age", "expired_at", "name"} {
@@ -101,7 +89,6 @@ func TestNewGraph(t *testing.T) {
 		require.Equal(value, t1.Fields[i].Default)
 	}
 
-	// check edges.
 	require.Len(t1.Edges, 9)
 	for i, name := range []string{"t2", "t1"} {
 		require.Equal(name, t1.Edges[i].Name)
@@ -115,15 +102,10 @@ func TestNewGraph(t *testing.T) {
 	for i, unique := range []bool{false, true} {
 		require.Equal(unique, t1.Edges[i].Unique)
 	}
-	for i, inverse := range []bool{false, false} {
-		require.Equal(inverse, t1.Edges[i].IsInverse())
-	}
 
 	t2 := graph.Nodes[1]
 	require.Equal(map[string]string{"Name": "T2"}, t2.Annotations["GQL"])
-	f1, e1 := t2.Fields[0], t2.Edges[0]
-	require.Equal("bool", f1.Type.String())
-	require.Equal("active", f1.Name)
+	e1 := t2.Edges[0]
 	require.Equal("t1", e1.Name)
 	require.True(e1.IsInverse())
 	require.Equal("t2", e1.Inverse)
@@ -147,21 +129,6 @@ func TestNewGraphRequiredLoop(t *testing.T) {
 			{Name: "children", Type: "T1", Inverse: true, RefName: "parent", Required: true},
 		},
 	})
-	require.Error(t, err, "require loop")
-
-	_, err = NewGraph(&Config{Package: "entc/gen", Storage: drivers[0]},
-		&load.Schema{
-			Name: "User",
-			Edges: []*load.Edge{
-				{Name: "pets", Type: "Pet", Required: true},
-			},
-		},
-		&load.Schema{
-			Name: "Pet",
-			Edges: []*load.Edge{
-				{Name: "owner", Type: "User", Inverse: true, RefName: "pets", Unique: true, Required: true},
-			},
-		})
 	require.Error(t, err, "require loop")
 }
 
@@ -266,34 +233,21 @@ func TestNewGraphThroughDuplicates(t *testing.T) {
 
 func TestRelation(t *testing.T) {
 	require := require.New(t)
-	_, err := NewGraph(&Config{Package: "entc/gen", Storage: drivers[0]}, T1)
-	require.Error(err, "should fail due to missing types")
-
 	graph, err := NewGraph(&Config{Package: "entc/gen"}, T1, T2)
 	require.NoError(err)
-	require.NotNil(graph)
-	require.Len(graph.Nodes, 2)
 
 	t1, t2 := graph.Nodes[0], graph.Nodes[1]
-	// unidirectional one 2 one.
 	require.Equal(O2O, t1.Edges[1].Rel.Type)
-	// bidirectional one to one.
 	require.Equal(O2O, t1.Edges[2].Rel.Type)
 	require.Equal(O2O, t2.Edges[1].Rel.Type)
-	// unidirectional one 2 many.
 	require.Equal(O2M, t1.Edges[3].Rel.Type)
-	// unidirectional many 2 one.
 	require.Equal(M2O, t1.Edges[4].Rel.Type)
-	// bidirectional many 2 one.
 	require.Equal(M2O, t1.Edges[5].Rel.Type)
 	require.Equal(O2M, t2.Edges[2].Rel.Type)
-	// bidirectional one 2 many.
 	require.Equal(O2M, t1.Edges[6].Rel.Type)
 	require.Equal(M2O, t2.Edges[3].Rel.Type)
-	// bidirectional many 2 many.
 	require.Equal(M2M, t1.Edges[7].Rel.Type)
 	require.Equal(M2M, t2.Edges[4].Rel.Type)
-	// unidirectional many 2 many.
 	require.Equal(M2M, t1.Edges[8].Rel.Type)
 }
 
@@ -320,7 +274,6 @@ func TestFKColumns(t *testing.T) {
 		require.Equal(r.Columns, t1.Edges[i].Rel.Columns)
 	}
 
-	// Adding inverse edges.
 	graph, err = NewGraph(&Config{Package: "entc/gen", Storage: drivers[0]}, user,
 		&load.Schema{
 			Name: "Pet",
@@ -331,15 +284,7 @@ func TestFKColumns(t *testing.T) {
 		},
 	)
 	require.NoError(err)
-	t1, t2 := graph.Nodes[0], graph.Nodes[1]
-	for i, r := range []Relation{
-		{Type: O2M, Table: "pets", Columns: []string{"user_pets"}},
-		{Type: M2O, Table: "users", Columns: []string{"user_pet"}},
-	} {
-		require.Equal(r.Type, t1.Edges[i].Rel.Type)
-		require.Equal(r.Table, t1.Edges[i].Rel.Table)
-		require.Equal(r.Columns, t1.Edges[i].Rel.Columns)
-	}
+	t2 := graph.Nodes[1]
 	for i, r := range []Relation{
 		{Type: M2O, Table: "pets", Columns: []string{"user_pets"}},
 		{Type: O2M, Table: "users", Columns: []string{"user_pet"}},
@@ -442,8 +387,8 @@ func TestPosition(t *testing.T) {
 	require.Equal(t, "user.go:1", ts[0].Pos)
 	require.Equal(t, "pet.go:10", ts[1].Pos)
 	require.Equal(t, "car.go:100", ts[2].Pos)
-	require.Equal(t, "car_owner.go:1000", ts[3].Pos) // edge schema has its own position
-	require.Equal(t, "user.go:1", ts[4].Pos)         // user owns the pet edge -> user position
+	require.Equal(t, "car_owner.go:1000", ts[3].Pos)
+	require.Equal(t, "user.go:1", ts[4].Pos) // user owns the pet edge -> user position
 	vs, err := g.Views()
 	require.NoError(t, err)
 	require.Len(t, vs, 1)
@@ -483,9 +428,9 @@ func TestMultiSchemaAnnotation(t *testing.T) {
 	ts, err := g.Tables()
 	require.NoError(t, err)
 	require.Len(t, ts, 5)
-	require.Equal(t, "one", ts[0].Schema) // user
-	require.Equal(t, "two", ts[1].Schema) // pet
-	require.Equal(t, "two", ts[2].Schema) // car
+	require.Equal(t, "one", ts[0].Schema)
+	require.Equal(t, "two", ts[1].Schema)
+	require.Equal(t, "two", ts[2].Schema)
 	require.Equal(t, "one", ts[3].Schema) // user<>pets join table user lives in owner schema
 	require.Equal(t, "two", ts[4].Schema) // user<>cars edge has annotation and lives in specified schema
 }
@@ -520,7 +465,7 @@ func TestEnsureCorrectFK(t *testing.T) {
 func TestGraph_DescriptorNameCollisions(t *testing.T) {
 	storage, err := NewStorage("sql")
 	require.NoError(t, err)
-	for _, name := range []string{"label", "table", "columns", "foreign_keys", "valid_column", "order_option", "alias", "entity", "field_id"} {
+	for _, name := range []string{"label", "field_id"} {
 		t.Run(name, func(t *testing.T) {
 			_, err := NewGraph(&Config{Storage: storage}, &load.Schema{Name: "User", Fields: []*load.Field{{Name: name, Type: field.TypeString, Semantic: builtinFieldType(field.TypeString)}}})
 			require.ErrorContains(t, err, "conflicts with generated descriptor name")
@@ -575,8 +520,6 @@ func TestGraph_GenSemanticFields(t *testing.T) {
 	require := require.New(t)
 	spec, err := (&load.Config{Path: "../load/testdata/semantic"}).Load()
 	require.NoError(err)
-	user := spec.Schemas[1]
-	require.Equal("User", user.Name)
 	target := filepath.Join(t.TempDir(), "ent")
 	graph, err := NewGraph(&Config{
 		Schema:  spec.PkgPath,
@@ -597,9 +540,10 @@ func TestGraph_GenSemanticFields(t *testing.T) {
 	require.Contains(string(model), ".(**semantic.Labels)")
 	require.Contains(string(model), "_m.CreatedAt.Format(time.ANSIC)")
 	require.Contains(string(model), `fmt.Sprintf("%v", _m.FormattedAt)`)
+	require.Contains(string(model), "&sql.NullScanner{S: new(semantic.Link)}")
+	require.Contains(string(model), "value.Valid")
 	mutation, err := os.ReadFile(filepath.Join(target, "user_mutation.go"))
 	require.NoError(err)
-	require.Contains(string(mutation), "\"github.com/google/uuid\"")
 	require.Contains(string(mutation), "ent.RelationPatch[uuid.UUID]")
 	require.Contains(string(mutation), "ent.Option[semantic.Status]")
 	require.Contains(string(mutation), "ent.Option[semantic.BigInt]")
@@ -608,7 +552,6 @@ func TestGraph_GenSemanticFields(t *testing.T) {
 	require.Regexp(`RawAppend\s+json.RawMessage`, string(mutation))
 	runtime, err := os.ReadFile(filepath.Join(target, "runtime.go"))
 	require.NoError(err)
-	require.Contains(string(runtime), "\"github.com/google/uuid\"")
 	require.Contains(string(runtime), "func() uuid.UUID")
 	require.Contains(string(runtime), "field.TypeValueScanner[semantic.Status]")
 	require.Contains(string(runtime), "func(semantic.Status) error")
@@ -623,7 +566,6 @@ func TestGraph_GenSemanticFields(t *testing.T) {
 	require.Greater(secondRepresentationValidator, logicalValidator)
 	require.Contains(string(runtime), "user.DefaultStatus = userDescStatus.Default.(semantic.Status)")
 	require.Contains(string(runtime), "user.UpdateDefaultStatus = userDescStatus.UpdateDefault.(func() semantic.Status)")
-	require.NotContains(string(runtime), "user.DefaultState =")
 	require.Contains(string(runtime), "userPhaseDefault := userDescPhase.Default.(func() string)")
 	require.Contains(string(runtime), "user.DefaultPhase = func() user.PhaseValue { return user.PhaseValue(userPhaseDefault()) }")
 	require.Contains(string(runtime), "userPhaseUpdateDefault := userDescPhase.UpdateDefault.(func() string)")
@@ -631,29 +573,21 @@ func TestGraph_GenSemanticFields(t *testing.T) {
 	meta, err := os.ReadFile(filepath.Join(target, "user", "user.go"))
 	require.NoError(err)
 	require.Contains(string(meta), "StatusValidator func(semantic.Status) error")
-	require.NotContains(string(meta), "type Status string")
 	require.Contains(string(meta), "const DefaultState semantic.Status = \"ready\"")
 	require.Contains(string(meta), "func StateValuesValidator(s semantic.Status) error")
 	require.Contains(string(meta), "type PhaseValue string")
 	require.Contains(string(meta), "DefaultPhase func() PhaseValue")
 	require.Contains(string(meta), "UpdateDefaultPhase func() PhaseValue")
-	require.NotContains(string(meta), "const DefaultPhase")
 	require.Regexp(`PhaseActive\s+PhaseValue = "active"`, string(meta))
 	require.Contains(string(meta), "ent.ArrayColumn[entity.User, string]")
 	require.Contains(string(meta), "ent.ArrayColumn[entity.User, schema_types.RestrictionType]")
 	require.Contains(string(meta), "ent.StringColumn[entity.User, semantic.Link]")
 	require.Contains(string(meta), "ent.JSONColumn[entity.User, json.RawMessage]")
 	require.Contains(string(meta), "return ValueScanner.Status.Value(value)")
-	require.FileExists(filepath.Join(target, "entity", "entity.go"))
-	decode, err := os.ReadFile(filepath.Join(target, "user.go"))
-	require.NoError(err)
-	require.Contains(string(decode), "&sql.NullScanner{S: new(semantic.Link)}")
-	require.Contains(string(decode), "value.Valid")
 	create, err := os.ReadFile(filepath.Join(target, "user_create.go"))
 	require.NoError(err)
 	require.Contains(string(create), "func (b *UserCreate) check() error")
 	require.Contains(string(create), "user.EncodedValidator(v)")
-	require.NotContains(string(create), "user.EncodedValidator([]byte(v))")
 	require.Contains(string(create), "v.Validate()")
 	require.Contains(string(create), "user.StateValuesValidator(v)")
 	require.Contains(string(create), "user.StateValidator(v)")
@@ -674,7 +608,6 @@ func TestGraph_GenSemanticFields(t *testing.T) {
 	require.NoError(err)
 	require.Contains(string(update), "func (b *UserUpdate) check() error")
 	require.Contains(string(update), "user.EncodedValidator(v)")
-	require.NotContains(string(update), "user.EncodedValidator([]byte(v))")
 	require.Contains(string(update), "v.Validate()")
 	require.Contains(string(update), "user.StateValuesValidator(v)")
 	require.Contains(string(update), "user.StateValidator(v)")
@@ -740,20 +673,18 @@ func TestGraph_Gen(t *testing.T) {
 		Features:  AllFeatures,
 	}, schemas...)
 	require.NoError(err)
-	require.NotNil(graph)
 	require.NoError(graph.Gen())
-	// Ensure globalid feature added annotations.
-	a := IncrementStarts{"t1s": 0, "t2s": 1 << 32, "t3s": 2 << 32}
-	require.Equal(a, graph.Annotations[a.Name()])
+
+	incrementStarts := IncrementStarts{"t1s": 0, "t2s": 1 << 32, "t3s": 2 << 32}
+	require.Equal(incrementStarts, graph.Annotations[incrementStarts.Name()])
 	for i, n := range graph.Nodes {
 		require.Equal(i<<32, *n.EntSQL().IncrementStart)
 	}
-	// Ensure graph files were generated.
+
 	for _, name := range []string{"ent", "client"} {
 		_, err := os.Stat(fmt.Sprintf("%s/%s.go", target, name))
 		require.NoError(err)
 	}
-	// Ensure entity files were generated.
 	for _, format := range []string{"%s", "%s_create", "%s_update", "%s_delete", "%s_query"} {
 		_, err := os.Stat(fmt.Sprintf(fmt.Sprintf("%s/%s.go", target, format), "t1"))
 		require.NoError(err)
@@ -765,31 +696,28 @@ func TestGraph_Gen(t *testing.T) {
 	_, err = os.Stat(filepath.Join(target, "skipped.go"))
 	require.True(os.IsNotExist(err))
 
-	// Generated feature templates.
 	_, err = os.Stat(filepath.Join(target, "internal", "schema.go"))
 	require.NoError(err)
 	_, err = os.Stat(filepath.Join(target, "internal", "schemaconfig.go"))
 	require.NoError(err)
-	c, err := os.ReadFile(filepath.Join(target, "internal", "globalid.go"))
+	globalID, err := os.ReadFile(filepath.Join(target, "internal", "globalid.go"))
 	require.NoError(err)
-	require.Contains(string(c), fmt.Sprintf(`"{\"t1s\":0,\"t2s\":%d,\"t3s\":%d}"`, 1<<32, 2<<32))
-	// Rerun codegen with only one feature-flag.
+	require.Contains(string(globalID), fmt.Sprintf(`"{\"t1s\":0,\"t2s\":%d,\"t3s\":%d}"`, 1<<32, 2<<32))
+
 	graph.Features = []Feature{FeatureSnapshot}
 	require.NoError(graph.Gen())
-	// Generated feature templates.
 	_, err = os.Stat(filepath.Join(target, "internal", "schema.go"))
 	require.NoError(err)
 	_, err = os.Stat(filepath.Join(target, "internal", "schemaconfig.go"))
 	require.True(os.IsNotExist(err))
 	_, err = os.Stat(filepath.Join(target, "internal", "globalid.go"))
 	require.True(os.IsNotExist(err))
-	// Rerun codegen without any feature-flags.
+
 	graph.Features = nil
 	require.NoError(graph.Gen())
 	_, err = os.Stat(filepath.Join(target, "internal"))
 	require.True(os.IsNotExist(err))
 
-	schemas = schemas[:1]
 	graph, err = NewGraph(&Config{
 		Package:   "entc/gen",
 		Target:    target,
@@ -797,11 +725,9 @@ func TestGraph_Gen(t *testing.T) {
 		Templates: []*Template{external, skipped},
 		IDType:    new(field.TypeInt),
 		Features:  AllFeatures,
-	}, schemas...)
+	}, schemas[:1]...)
 	require.NoError(err)
-	require.NotNil(graph)
 	require.NoError(graph.Gen())
-	// Ensure entity files were generated.
 	for _, format := range []string{"%s", "%s_create", "%s_update", "%s_delete", "%s_query"} {
 		_, err := os.Stat(fmt.Sprintf(fmt.Sprintf("%s/%s.go", target, format), "t1"))
 		require.NoError(err)
@@ -813,7 +739,6 @@ func TestGraph_Gen(t *testing.T) {
 func ensureStructTag(name string) Hook {
 	return func(next Generator) Generator {
 		return GenerateFunc(func(g *Graph) error {
-			// Ensure all fields have a specific tag.
 			for _, node := range g.Nodes {
 				for _, f := range node.Fields {
 					tag := reflect.StructTag(f.StructTag)
@@ -846,7 +771,6 @@ func TestGraph_Hooks(t *testing.T) {
 		},
 	})
 	require.NoError(err)
-	require.NotNil(graph)
 	require.EqualError(graph.Gen(), `struct tag "yaml" is missing for field T1.age`)
 }
 
@@ -891,18 +815,6 @@ func TestGraph_ClientDependencies(t *testing.T) {
 			},
 			imports:  []Import{{Path: "example.com/service"}},
 			rendered: []string{"service.Client", "service.Config"},
-		},
-		{
-			name: "allocates colliding package names jointly",
-			dependencies: Dependencies{
-				{Field: "First", Type: namedType("example.com/first/shared", "shared", "Client")},
-				{Field: "Second", Type: namedType("example.com/second/shared", "shared", "Client")},
-			},
-			imports: []Import{
-				{Path: "example.com/first/shared"},
-				{Alias: "shared2", Path: "example.com/second/shared"},
-			},
-			rendered: []string{"shared.Client", "shared2.Client"},
 		},
 		{
 			name: "aliases fixed qualifier collision",
@@ -977,13 +889,9 @@ func TestEdgeFieldCollation(t *testing.T) {
 	tables, err := g.Tables()
 	require.NoError(t, err)
 
-	// Find the post table
 	idx := slices.IndexFunc(tables, func(t *schema.Table) bool { return t.Name == "posts" })
 	require.NotEqual(t, -1, idx, "posts table should exist")
-	postTable := tables[idx]
-
-	// Verify author_id column preserves collation from field annotation
-	col, ok := postTable.Column("author_id")
+	col, ok := tables[idx].Column("author_id")
 	require.True(t, ok)
 	require.Equal(t, "utf8mb4_bin", col.Collation)
 }

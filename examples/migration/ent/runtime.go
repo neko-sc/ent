@@ -6,7 +6,8 @@
 package ent
 
 import (
-	"github.com/google/uuid"
+	"uuid"
+
 	"github.com/neko-sc/ent/examples/migration/ent/card"
 	"github.com/neko-sc/ent/examples/migration/ent/payment"
 	"github.com/neko-sc/ent/examples/migration/ent/pet"

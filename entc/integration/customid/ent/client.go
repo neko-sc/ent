@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"log"
 	"reflect"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent/entc/integration/customid/ent/migrate"
 	schema2 "github.com/neko-sc/ent/entc/integration/customid/ent/schema"
 	"github.com/neko-sc/ent/entc/integration/customid/sid"

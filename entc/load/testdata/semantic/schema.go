@@ -9,8 +9,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect"
@@ -86,7 +85,8 @@ func (StatusCodec) FromValue(value driver.Value) (Status, error) {
 
 type statusScanner string
 
-func (*statusScanner) Scan(any) error              { return nil }
+func (*statusScanner) Scan(any) error { return nil }
+
 func (statusScanner) Value() (driver.Value, error) { return nil, nil }
 
 type restrictionListCodec struct{}
@@ -119,7 +119,7 @@ type Tag struct {
 
 func (Tag) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID[uuid.UUID]("id").DefaultFunc(uuid.New),
+		field.UUID("id").DefaultFunc(uuid.New),
 	}
 }
 

@@ -7,8 +7,8 @@ package ent
 
 import (
 	time2 "time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent/entc/integration/edgefield/ent/car"
 	"github.com/neko-sc/ent/entc/integration/edgefield/ent/metadata"
 	"github.com/neko-sc/ent/entc/integration/edgefield/ent/node"

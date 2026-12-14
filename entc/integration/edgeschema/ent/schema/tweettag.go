@@ -5,22 +5,20 @@ package schema
 
 import (
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/schema/edge"
 	"github.com/neko-sc/ent/schema/field"
 )
 
-// TweetTag holds the schema definition for the TweetTag entity.
 type TweetTag struct {
 	ent.Schema
 }
 
-// Fields of the TweetTag.
 func (TweetTag) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID[uuid.UUID]("id").
+		field.UUID("id").
 			DefaultFunc(uuid.New),
 		field.Time("added_at").
 			DefaultFunc(time.Now),
@@ -29,7 +27,6 @@ func (TweetTag) Fields() []ent.Field {
 	}
 }
 
-// Edges of the TweetTag.
 func (TweetTag) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("tag", Tag.Type).

@@ -10,29 +10,24 @@ import (
 	"github.com/neko-sc/ent/schema/edge"
 	"github.com/neko-sc/ent/schema/field"
 	"github.com/neko-sc/ent/schema/index"
-
-	"github.com/google/uuid"
 )
 
-// Pet holds the schema definition for the Pet entity.
 type Pet struct {
 	ent.Schema
 }
 
-// Annotations of the Pet.
 func (Pet) Annotations() []schema.Annotation {
 	return []schema.Annotation{
 		entsql.Annotation{Table: "pet"},
 	}
 }
 
-// Fields of the Pet.
 func (Pet) Fields() []ent.Field {
 	return []ent.Field{
 		field.Float("age").
 			Default(0),
 		field.String("name"),
-		field.UUID[uuid.UUID]("uuid").
+		field.UUID("uuid").
 			Optional(),
 		field.String("nickname").
 			Optional(),
@@ -43,7 +38,6 @@ func (Pet) Fields() []ent.Field {
 	}
 }
 
-// Edges of the Dog.
 func (Pet) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("team", User.Type).

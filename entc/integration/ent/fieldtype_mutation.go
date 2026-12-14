@@ -10,8 +10,8 @@ import (
 	"net"
 	"net/http"
 	time2 "time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect/sql"
 	sql2 "github.com/neko-sc/ent/dialect/sql"

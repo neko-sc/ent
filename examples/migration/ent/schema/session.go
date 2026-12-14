@@ -1,7 +1,8 @@
 package schema
 
 import (
-	"github.com/google/uuid"
+	"uuid"
+
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect/entsql"
 	"github.com/neko-sc/ent/schema"
@@ -10,15 +11,13 @@ import (
 	"github.com/neko-sc/ent/schema/index"
 )
 
-// Session holds the schema definition for the Session entity.
 type Session struct {
 	ent.Schema
 }
 
-// Fields of the Session.
 func (Session) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID[uuid.UUID]("id").
+		field.UUID("id").
 			DefaultFunc(uuid.New),
 		field.Bool("active").
 			Default(false),
@@ -29,12 +28,11 @@ func (Session) Fields() []ent.Field {
 			Optional(),
 		field.JSON[map[string]any]("method").
 			Optional(),
-		field.UUID[uuid.UUID]("device_id").
+		field.UUID("device_id").
 			Optional(),
 	}
 }
 
-// Edges of the Session.
 func (Session) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("device", SessionDevice.Type).
@@ -44,33 +42,28 @@ func (Session) Edges() []ent.Edge {
 	}
 }
 
-// Indexes of the Session.
 func (Session) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("active", "expires_at"),
 	}
 }
 
-// Annotations of the Session.
 func (Session) Annotations() []schema.Annotation {
 	return []schema.Annotation{
-		// Named check constraints are compared by their name.
-		// Thus, the definition does not need to be normalized.
+		// Named check constraints are compared by name, so the definition need not be normalized.
 		entsql.Checks(map[string]string{
 			"token_length": "(LENGTH(`token`) = 64)",
 		}),
 	}
 }
 
-// SessionDevice holds the schema definition for the SessionDevice entity.
 type SessionDevice struct {
 	ent.Schema
 }
 
-// Fields of the SessionDevice.
 func (SessionDevice) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID[uuid.UUID]("id").
+		field.UUID("id").
 			DefaultFunc(uuid.New),
 		field.String("ip_address").
 			MaxLen(50),
@@ -84,14 +77,12 @@ func (SessionDevice) Fields() []ent.Field {
 	}
 }
 
-// Edges of the SessionDevice.
 func (SessionDevice) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("sessions", Session.Type),
 	}
 }
 
-// Indexes of the SessionDevice.
 func (SessionDevice) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("ip_address", "user_agent"),

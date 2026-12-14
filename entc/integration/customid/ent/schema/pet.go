@@ -4,18 +4,17 @@
 package schema
 
 import (
-	"github.com/google/uuid"
+	"uuid"
+
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/schema/edge"
 	"github.com/neko-sc/ent/schema/field"
 )
 
-// Pet holds the schema definition for the Pet entity.
 type Pet struct {
 	ent.Schema
 }
 
-// Fields of the Pet.
 func (Pet) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("id").
@@ -23,11 +22,10 @@ func (Pet) Fields() []ent.Field {
 			NotEmpty().
 			Unique().
 			Immutable().
-			DefaultFunc(uuid.NewString),
+			DefaultFunc(func() string { return uuid.New().String() }),
 	}
 }
 
-// Edges of the Pet.
 func (Pet) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("owner", User.Type).

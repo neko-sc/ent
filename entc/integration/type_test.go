@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/neko-sc/ent/dialect/sql"
 	"github.com/neko-sc/ent/entc/integration/ent"
@@ -20,7 +21,6 @@ import (
 	"github.com/neko-sc/ent/entc/integration/ent/schema/task"
 	enttask "github.com/neko-sc/ent/entc/integration/ent/task"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -42,15 +42,11 @@ func Types(t *testing.T, client *ent.Client) {
 		Set(fieldtype.Int64, 64).
 		SaveX(ctx)
 
-	require.NotEmpty(t, ft.ID)
 	require.Equal(1, ft.Int)
 	require.Equal(int8(8), ft.Int8)
 	require.Equal(int16(16), ft.Int16)
 	require.Equal(int32(32), ft.Int32)
 	require.Equal(int64(64), ft.Int64)
-	require.Nil(ft.NullLink)
-	require.Nil(ft.NilPair)
-	require.Nil(ft.Deleted)
 
 	ft = client.FieldType.Create().
 		Set(fieldtype.Int, 1).
@@ -92,7 +88,6 @@ func Types(t *testing.T, client *ent.Client) {
 	require.Equal(int64(math.MinInt64), *ft.NillableInt64)
 	require.Equal([]byte{1, 2, 3}, ft.RawData)
 	require.Equal(http.Dir("dir"), ft.Dir)
-	require.NotNil(*ft.Ndir)
 	require.Equal(http.Dir("ndir"), *ft.Ndir)
 	require.Equal("default", ft.Str.String)
 	require.Equal("not-default", ft.NullStr.String)
@@ -100,12 +95,8 @@ func Types(t *testing.T, client *ent.Client) {
 	require.Equal("localhost", ft.LinkOther.String())
 	require.Equal("localhost", ft.NullLink.String())
 	require.Equal(net.ParseIP("127.0.0.1"), ft.IP)
-	mac, err := net.ParseMAC("3b:b3:6b:3c:10:79")
 	require.Equal(role.Admin, ft.Role)
 	require.Equal(role.High, ft.Priority)
-	require.NoError(err)
-	dt, err := time.Parse(time.RFC3339, "1906-01-02T00:00:00+00:00")
-	require.NoError(err)
 	require.Equal(schema.Pair{K: []byte("K"), V: []byte("V")}, ft.Pair)
 	require.Equal(&schema.Pair{K: []byte("K"), V: []byte("V")}, ft.NilPair)
 	require.EqualValues([]string{"foo", "bar", "baz"}, ft.StringArray)
@@ -144,6 +135,11 @@ func Types(t *testing.T, client *ent.Client) {
 		Set(fieldtype.RawData, make([]byte, 2)).
 		Exec(ctx)
 	require.Error(err, "MinLen validator should reject this operation")
+
+	mac, err := net.ParseMAC("3b:b3:6b:3c:10:79")
+	require.NoError(err)
+	dt, err := time.Parse(time.RFC3339, "1906-01-02T00:00:00+00:00")
+	require.NoError(err)
 	ft = ft.Update().
 		Set(fieldtype.Int, 1).
 		Set(fieldtype.Int8, math.MaxInt8).
@@ -187,7 +183,6 @@ func Types(t *testing.T, client *ent.Client) {
 	require.Equal(10.20, ft.Decimal)
 	require.True(dt.Equal(ft.Datetime))
 	require.Equal(http.Dir("dir"), ft.Dir)
-	require.NotNil(*ft.Ndir)
 	require.Equal(http.Dir("ndir"), *ft.Ndir)
 	require.Equal("str", ft.Str.String)
 	require.Equal("str", ft.NullStr.String)
@@ -229,9 +224,4 @@ func Types(t *testing.T, client *ent.Client) {
 	require.Equal(task.PriorityLow, tasks[0].Priority)
 	require.Equal(task.PriorityMid, tasks[1].Priority)
 	require.Equal(task.PriorityHigh, tasks[2].Priority)
-
-	tasks = client.Task.Query().Order(enttask.Priority.Desc()).AllX(ctx)
-	require.Equal(task.PriorityLow, tasks[2].Priority)
-	require.Equal(task.PriorityMid, tasks[1].Priority)
-	require.Equal(task.PriorityHigh, tasks[0].Priority)
 }

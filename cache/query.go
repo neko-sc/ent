@@ -15,8 +15,7 @@ import (
 	"github.com/neko-sc/ent/dialect/sql"
 )
 
-// Raw SQL has no structural metadata, so false positives in literals or comments
-// are preferable to missing a writable CTE. Generated statements use their metadata.
+// False positives in raw SQL literals or comments are preferable to missing a writable CTE.
 var rawWriteKeyword = regexp.MustCompile(`(?i)\b(?:INSERT|UPDATE|DELETE|MERGE)\b`)
 
 func (e *executor) Query(ctx context.Context, query string, arguments []any) (dialect.Rows, error) {
@@ -50,10 +49,16 @@ func (e *executor) Query(ctx context.Context, query string, arguments []any) (di
 	}
 	now, err := e.driver.generations.Now(ctx)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return e.bypassQuery(ctx, BypassGeneration, err, query, arguments)
 	}
 	key, reason, err := e.driver.entryKey(ctx, query, arguments, statement, options)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return e.bypassQuery(ctx, reason, err, query, arguments)
 	}
 
@@ -68,6 +73,9 @@ func (e *executor) Query(ctx context.Context, query string, arguments []any) (di
 	for index, level := range e.driver.levels {
 		entry, err := level.Get(ctx, key)
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			e.driver.onError(ctx, err)
 			continue
 		}
@@ -76,6 +84,9 @@ func (e *executor) Query(ctx context.Context, query string, arguments []any) (di
 		}
 		remaining, storage, err := e.driver.remaining(ctx, entry)
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			return e.bypassQuery(ctx, BypassGeneration, err, query, arguments)
 		}
 		if storage <= 0 || (remaining <= 0 && options.swr <= 0) {
@@ -83,6 +94,9 @@ func (e *executor) Query(ctx context.Context, query string, arguments []any) (di
 		}
 		valid, err := e.driver.valid(ctx, entry)
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			if remaining <= 0 {
 				e.driver.onError(ctx, err)
 				continue
@@ -218,8 +232,6 @@ func (d *Driver) fill(
 	return entry
 }
 
-// triggerRefresh registers a flight so concurrent stale readers share one reload,
-// and copies everything the reload needs so it survives the caller's values and deadline.
 func (d *Driver) triggerRefresh(
 	ctx context.Context, key Key, query string, arguments []any,
 	options queryOptions, statement *dialect.Statement, ttl time.Duration,
@@ -277,8 +289,6 @@ func (d *Driver) triggerRefresh(
 	}()
 }
 
-// refresh returns the reloaded entry only when it still belongs to key, which
-// a generation bump between the stale read and the reload can change.
 func (d *Driver) refresh(
 	ctx context.Context, key Key, query string, arguments []any,
 	options queryOptions, statement *dialect.Statement, ttl time.Duration,
@@ -325,8 +335,7 @@ func (d *Driver) refresh(
 		return nil
 	}
 
-	// Refreshes scan driver values, not the caller's concrete types. Retain encoded
-	// cells so replay can decode them into each caller's scan destinations instead.
+	// Refreshes scan driver values, so replay decodes these cells into each caller's concrete scan types.
 	entry.encodedRows = make([][][]byte, len(entry.rows))
 	for rowIndex, row := range entry.rows {
 		entry.encodedRows[rowIndex] = make([][]byte, len(row))
@@ -341,6 +350,7 @@ func (d *Driver) refresh(
 	}
 
 	entry = d.fill(ctx, refreshedKey, entry, statement, options, now, ttl)
+	// A generation bump between the stale read and the reload moves the entry to another key.
 	if refreshedKey != key {
 		return nil
 	}

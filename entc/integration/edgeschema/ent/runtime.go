@@ -7,8 +7,8 @@ package ent
 
 import (
 	time2 "time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent/entc/integration/edgeschema/ent/attachedfile"
 	"github.com/neko-sc/ent/entc/integration/edgeschema/ent/friendship"
 	"github.com/neko-sc/ent/entc/integration/edgeschema/ent/group"

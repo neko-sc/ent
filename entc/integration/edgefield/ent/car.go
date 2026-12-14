@@ -8,8 +8,8 @@ package ent
 import (
 	"fmt"
 	"strings"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect/sql"
 	"github.com/neko-sc/ent/entc/integration/edgefield/ent/car"
@@ -79,7 +79,7 @@ func (*Car) scanValues(columns []string) ([]any, error) {
 		case car.FieldNumber:
 			values[i] = new(*string)
 		case car.FieldID:
-			values[i] = new(uuid.UUID)
+			values[i] = new(*uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -96,10 +96,11 @@ func (_m *Car) assignValues(columns []string, values []any) error {
 	for i := range columns {
 		switch columns[i] {
 		case car.FieldID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
+
+			if value, ok := values[i].(**uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field id", values[i])
-			} else if value != nil {
-				_m.ID = *value
+			} else if value != nil && *value != nil {
+				_m.ID = **value
 			}
 		case car.FieldNumber:
 

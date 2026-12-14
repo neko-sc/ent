@@ -12,11 +12,12 @@ import (
 	"reflect"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/neko-sc/ent/dialect"
 )
 
-// ScanOne scans one row to the given value. It fails if the rows holds more than 1 row.
+// ScanOne fails unless rows hold exactly one row with exactly one column.
 func ScanOne(rows dialect.Rows, v any) error {
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
@@ -24,6 +25,7 @@ func ScanOne(rows dialect.Rows, v any) error {
 		}
 		return dialect.ErrNoRows
 	}
+
 	columns, err := rows.Columns()
 	if err != nil {
 		return fmt.Errorf("sql/scan: failed getting column names: %w", err)
@@ -31,16 +33,17 @@ func ScanOne(rows dialect.Rows, v any) error {
 	if n := len(columns); n != 1 {
 		return fmt.Errorf("sql/scan: unexpected number of columns: %d", n)
 	}
+
 	if err := rows.Scan(v); err != nil {
 		return err
 	}
+
 	if rows.Next() {
 		return errors.New("sql/scan: expect exactly one row in result set")
 	}
 	return rows.Err()
 }
 
-// ScanInt64 scans and returns an int64 from the rows.
 func ScanInt64(rows dialect.Rows) (int64, error) {
 	var n int64
 	if err := ScanOne(rows, &n); err != nil {
@@ -49,7 +52,6 @@ func ScanInt64(rows dialect.Rows) (int64, error) {
 	return n, nil
 }
 
-// ScanInt scans and returns an int from the rows.
 func ScanInt(rows dialect.Rows) (int, error) {
 	n, err := ScanInt64(rows)
 	if err != nil {
@@ -58,7 +60,6 @@ func ScanInt(rows dialect.Rows) (int, error) {
 	return int(n), nil
 }
 
-// ScanBool scans and returns a boolean from the rows.
 func ScanBool(rows dialect.Rows) (bool, error) {
 	var b bool
 	if err := ScanOne(rows, &b); err != nil {
@@ -67,7 +68,6 @@ func ScanBool(rows dialect.Rows) (bool, error) {
 	return b, nil
 }
 
-// ScanString scans and returns a string from the rows.
 func ScanString(rows dialect.Rows) (string, error) {
 	var s string
 	if err := ScanOne(rows, &s); err != nil {
@@ -76,7 +76,6 @@ func ScanString(rows dialect.Rows) (string, error) {
 	return s, nil
 }
 
-// ScanValue scans and returns a driver.Value from the rows.
 func ScanValue(rows dialect.Rows) (driver.Value, error) {
 	var v driver.Value
 	if err := ScanOne(rows, &v); err != nil {
@@ -85,12 +84,13 @@ func ScanValue(rows dialect.Rows) (driver.Value, error) {
 	return v, nil
 }
 
-// ScanSlice scans the given ColumnScanner (basically, sql.Row or sql.Rows) into the given slice.
+// ScanSlice appends every row to the slice that v points to.
 func ScanSlice(rows dialect.Rows, v any) error {
 	columns, err := rows.Columns()
 	if err != nil {
 		return fmt.Errorf("sql/scan: failed getting column names: %w", err)
 	}
+
 	rv := reflect.ValueOf(v)
 	switch {
 	case rv.Kind() != reflect.Pointer:
@@ -101,10 +101,12 @@ func ScanSlice(rows dialect.Rows, v any) error {
 	case rv.IsNil():
 		return errors.New("sql/scan: ScanSlice(nil)")
 	}
+
 	rv = reflect.Indirect(rv)
 	if k := rv.Kind(); k != reflect.Slice {
 		return fmt.Errorf("sql/scan: invalid type %s. expected slice as an argument", k)
 	}
+
 	scan, err := scanType(rv.Type().Elem(), columns)
 	if err != nil {
 		return err
@@ -112,6 +114,7 @@ func ScanSlice(rows dialect.Rows, v any) error {
 	if n, m := len(columns), len(scan.columns); n > m {
 		return fmt.Errorf("sql/scan: columns do not match (%d > %d)", n, m)
 	}
+
 	for rows.Next() {
 		values := scan.values()
 		if err := rows.Scan(values...); err != nil {
@@ -123,21 +126,18 @@ func ScanSlice(rows dialect.Rows, v any) error {
 		}
 		rv.Set(reflect.Append(rv, vv))
 	}
+
 	return rows.Err()
 }
 
 // ScanReflect is the reflection-based escape hatch for scanning slices of structs.
 func ScanReflect(rows dialect.Rows, destination any) error { return ScanSlice(rows, destination) }
 
-// rowScan is the configuration for scanning one sql.Row.
 type rowScan struct {
-	// column types of a row.
 	columns []reflect.Type
-	// value functions that converts the row columns (result) to a reflect.Value.
-	value func(v ...any) (reflect.Value, error)
+	value   func(v ...any) (reflect.Value, error)
 }
 
-// values returns a []any from the configured column types.
 func (r *rowScan) values() []any {
 	values := make([]any, len(r.columns))
 	for i := range r.columns {
@@ -146,7 +146,6 @@ func (r *rowScan) values() []any {
 	return values
 }
 
-// scanType returns rowScan for the given reflect.Type.
 func scanType(typ reflect.Type, columns []string) (*rowScan, error) {
 	switch k := typ.Kind(); {
 	case assignable(typ):
@@ -167,36 +166,40 @@ func scanType(typ reflect.Type, columns []string) (*rowScan, error) {
 
 var (
 	timeType     = reflect.TypeFor[time.Time]()
+	uuidType     = reflect.TypeFor[uuid.UUID]()
 	scannerType  = reflect.TypeFor[sql.Scanner]()
 	nullJSONType = reflect.TypeFor[nullJSON]()
 )
 
-// nullJSON represents a json.RawMessage that may be NULL.
 type nullJSON json.RawMessage
 
-// Scan implements the sql.Scanner interface.
 func (j *nullJSON) Scan(v any) error {
 	if v == nil {
 		return nil
 	}
-	*j = v.([]byte)
+	data, ok := v.([]byte)
+	if !ok {
+		return fmt.Errorf("sql/scan: cannot scan %T into JSON", v)
+	}
+	*j = data
 	return nil
 }
 
 // assignable reports if the given type can be assigned directly by `Rows.Scan`.
 func assignable(typ reflect.Type) bool {
 	switch k := typ.Kind(); {
-	case typ.Implements(scannerType):
+	case typ == timeType || typ == uuidType || typ.Implements(scannerType):
+	case k == reflect.Pointer:
+		return assignable(typ.Elem())
 	case k == reflect.Interface && typ.NumMethod() == 0:
 	case k == reflect.String || k >= reflect.Bool && k <= reflect.Float64:
-	case (k == reflect.Slice || k == reflect.Array) && typ.Elem().Kind() == reflect.Uint8:
+	case k == reflect.Slice && typ.Elem().Kind() == reflect.Uint8:
 	default:
 		return false
 	}
 	return true
 }
 
-// scanStruct returns the configuration for scanning a sql.Row into a struct.
 func scanStruct(typ reflect.Type, columns []string) (*rowScan, error) {
 	var (
 		scan  = &rowScan{}
@@ -205,11 +208,10 @@ func scanStruct(typ reflect.Type, columns []string) (*rowScan, error) {
 	)
 	for i := 0; i < typ.NumField(); i++ {
 		f := typ.Field(i)
-		// Skip unexported fields.
 		if f.PkgPath != "" {
 			continue
 		}
-		// Support 1-level embedding to accept types as `type T struct {ent.T; V int}`.
+		// Only one level of embedding is supported.
 		if typ := f.Type; f.Anonymous && typ.Kind() == reflect.Struct {
 			for j := 0; j < typ.NumField(); j++ {
 				names[columnName(typ.Field(j))] = []int{i, j}
@@ -218,10 +220,10 @@ func scanStruct(typ reflect.Type, columns []string) (*rowScan, error) {
 		}
 		names[columnName(f)] = []int{i}
 	}
+
 	for _, c := range columns {
 		var idx []int
-		// Normalize columns if necessary,
-		// for example: COUNT(*) => count.
+		// Aggregate columns such as COUNT(*) match the field named after the function.
 		switch name := strings.Split(c, "(")[0]; {
 		case names[name] != nil:
 			idx = names[name]
@@ -236,17 +238,16 @@ func scanStruct(typ reflect.Type, columns []string) (*rowScan, error) {
 			rtype = rtype.Field(idx[1]).Type
 		}
 		switch {
-		// If the field is not support by the standard
-		// convertAssign, assume it is a JSON field.
+		// Fields that convertAssign cannot scan are decoded as JSON.
 		case !supportsScan(rtype):
 			rtype = nullJSONType
-		// Create a pointer to the actual reflect
-		// types to accept optional struct fields.
+		// Pointers let non-nillable fields accept NULL.
 		case !nillable(rtype):
 			rtype = reflect.PointerTo(rtype)
 		}
 		scan.columns = append(scan.columns, rtype)
 	}
+
 	scan.value = func(vs ...any) (reflect.Value, error) {
 		st := reflect.New(typ).Elem()
 		for i, v := range vs {
@@ -257,7 +258,6 @@ func scanStruct(typ reflect.Type, columns []string) (*rowScan, error) {
 			idx := idxs[i]
 			rvalue, ft := st.Field(idx[0]), st.Type().Field(idx[0])
 			if len(idx) > 1 {
-				// Embedded field.
 				rvalue, ft = rvalue.Field(idx[1]), ft.Type.Field(idx[1])
 			}
 			switch {
@@ -280,7 +280,6 @@ func scanStruct(typ reflect.Type, columns []string) (*rowScan, error) {
 	return scan, nil
 }
 
-// columnName returns the column name of a struct-field.
 func columnName(f reflect.StructField) string {
 	name := strings.ToLower(f.Name)
 	if tag, ok := f.Tag.Lookup("sql"); ok {
@@ -291,7 +290,6 @@ func columnName(f reflect.StructField) string {
 	return name
 }
 
-// nillable reports if the reflect-type can have nil value.
 func nillable(t reflect.Type) bool {
 	switch t.Kind() {
 	case reflect.Interface, reflect.Slice, reflect.Map, reflect.Pointer, reflect.UnsafePointer:
@@ -300,13 +298,13 @@ func nillable(t reflect.Type) bool {
 	return false
 }
 
-// scanPtr wraps the underlying type with rowScan.
 func scanPtr(typ reflect.Type, columns []string) (*rowScan, error) {
 	typ = typ.Elem()
 	scan, err := scanType(typ, columns)
 	if err != nil {
 		return nil, err
 	}
+
 	wrap := scan.value
 	scan.value = func(vs ...any) (reflect.Value, error) {
 		v, err := wrap(vs...)
@@ -325,9 +323,11 @@ func supportsScan(t reflect.Type) bool {
 	if t.Implements(scannerType) || reflect.PointerTo(t).Implements(scannerType) {
 		return true
 	}
+
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
+
 	switch t.Kind() {
 	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
@@ -338,15 +338,14 @@ func supportsScan(t reflect.Type) bool {
 	case reflect.Interface:
 		return t == reflect.TypeFor[any]()
 	default:
-		return t == reflect.TypeFor[time.Time]() || t.Implements(scannerType)
+		return t == timeType || t == uuidType || t.Implements(scannerType)
 	}
 }
 
-// UnknownType is a named type to any indicates the info
-// needs to be extracted from the underlying rows.
+// UnknownType marks a value whose type is taken from the underlying rows.
 type UnknownType any
 
-// ScanTypeOf returns the type used for scanning column i from the database.
+// ScanTypeOf returns a new nullable scan destination for column i, or *any when its type is unknown.
 func ScanTypeOf(rows dialect.Rows, i int) any {
 	unknown := new(any)
 	typed, ok := rows.(interface {
@@ -355,15 +354,17 @@ func ScanTypeOf(rows dialect.Rows, i int) any {
 	if !ok {
 		return unknown
 	}
+
 	ct, err := typed.ColumnTypes()
 	if err != nil || len(ct) <= i {
 		return unknown
 	}
+
 	rt := ct[i].ScanType()
 	if rt.Kind() == reflect.Pointer {
 		rt = rt.Elem()
 	}
-	// Handle NULL values.
+
 	switch k := rt.Kind(); k {
 	case reflect.Bool:
 		rt = reflect.TypeFor[sql.NullBool]()
@@ -375,9 +376,13 @@ func ScanTypeOf(rows dialect.Rows, i int) any {
 	case reflect.String:
 		rt = reflect.TypeFor[sql.NullString]()
 	default:
-		if k == reflect.Struct && rt == timeType {
+		switch rt {
+		case timeType:
 			rt = reflect.TypeFor[sql.NullTime]()
+		case uuidType:
+			rt = reflect.TypeFor[sql.Null[uuid.UUID]]()
 		}
 	}
+
 	return reflect.New(rt).Interface()
 }

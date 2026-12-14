@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 	time2 "time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect/sql"
 	"github.com/neko-sc/ent/examples/migration/ent/entity"
@@ -97,10 +97,10 @@ func (*Session) scanValues(columns []string) ([]any, error) {
 			values[i] = new(*string)
 		case session.FieldIssuedAt, session.FieldExpiresAt:
 			values[i] = new(*time2.Time)
+		case session.FieldID, session.FieldDeviceID:
+			values[i] = new(*uuid.UUID)
 		case session.FieldMethod:
 			values[i] = new([]byte)
-		case session.FieldID, session.FieldDeviceID:
-			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -117,10 +117,11 @@ func (_m *Session) assignValues(columns []string, values []any) error {
 	for i := range columns {
 		switch columns[i] {
 		case session.FieldID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
+
+			if value, ok := values[i].(**uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field id", values[i])
-			} else if value != nil {
-				_m.ID = *value
+			} else if value != nil && *value != nil {
+				_m.ID = **value
 			}
 		case session.FieldActive:
 
@@ -159,10 +160,11 @@ func (_m *Session) assignValues(columns []string, values []any) error {
 				}
 			}
 		case session.FieldDeviceID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
+
+			if value, ok := values[i].(**uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field device_id", values[i])
-			} else if value != nil {
-				_m.DeviceID = *value
+			} else if value != nil && *value != nil {
+				_m.DeviceID = **value
 			}
 		}
 	}

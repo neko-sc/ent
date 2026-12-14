@@ -5,6 +5,7 @@ package schema
 
 import (
 	"time"
+	"uuid"
 
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect"
@@ -15,7 +16,6 @@ import (
 	"github.com/neko-sc/ent/schema/index"
 	"github.com/neko-sc/ent/schema/mixin"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/atlas/sql/postgres"
 )
 
@@ -33,7 +33,6 @@ func (m Mixin) Fields() []ent.Field {
 	}
 }
 
-// User holds the schema definition for the User entity.
 type User struct {
 	ent.Schema
 }
@@ -44,60 +43,47 @@ func (User) Mixin() []ent.Mixin {
 	}
 }
 
-// Fields of the User.
 func (User) Fields() []ent.Field {
 	return []ent.Field{
 		field.Int("id").
 			StorageKey("oid"),
-		// add a new column.
 		field.Bool("active").
 			Default(true),
-		// changing the type of the field.
 		field.Int("age"),
-		// extending name field to longtext.
 		field.Text("name"),
 		field.Text("description").
 			Optional(),
-		// changing nickname from unique no non-unique.
+		// No longer unique, unlike entv1.
 		field.String("nickname").
 			MaxLen(255),
-		// adding new columns (must be either optional, or with a default value).
+		// New columns must be optional or have a default value.
 		field.String("phone").
 			Default("unknown"),
 		field.Bytes("buffer").
 			Optional().
 			DefaultFunc(func() []byte { return []byte("null") }),
-		// adding new column with supported default value
-		// in the database side, will append this value to
-		// all existing rows.
+		// The database-side default fills this new column in existing rows.
 		field.String("title").
 			Default("SWE"),
-		// change column name and reference it to the
-		// previous one using storage-key ("renamed").
 		field.String("new_name").
 			Optional().
 			StorageKey("renamed"),
-		// change column name from "old_token" to "new_token"
-		// and use Atlas diff hook in the migration.
+		// Renamed from "old_token" by an Atlas diff hook in the migration test.
 		field.String("new_token").
-			DefaultFunc(uuid.NewString),
-		// extending the blob size.
+			DefaultFunc(func() string { return uuid.New().String() }),
 		field.Bytes("blob").
 			Optional().
 			MaxLen(1000),
-		// adding enum to the `state` column.
 		field.Enum("state").
 			Optional().
 			Values("logged_in", "logged_out", "online").
 			Default("logged_in"),
-		// convert string to enum.
 		field.Enum("status").
 			Optional().
 			Values("done", "pending"),
-		// remove the max-length constraint from varchar.
+		// No max length, unlike entv1.
 		field.String("workplace").
 			Optional(),
-		// JSON field with database-default value.
 		field.Strings("roles").
 			Optional().
 			Annotations(entsql.Default(`[]`)),
@@ -110,26 +96,22 @@ func (User) Fields() []ent.Field {
 				dialect.SQLite:   "hex('ent')",
 				dialect.Postgres: "md5('ent')",
 			})),
-		// add a new column with generated values by the database.
 		field.Time("created_at").
 			DefaultFunc(time.Now).
 			Annotations(&entsql.Annotation{
 				Default: "CURRENT_TIMESTAMP",
 			}),
-		// nullable field was changed to non-nullable without a static
-		// default value, and it requires apply hook to fix this.
+		// Nullable in entv1 and has no static default, so the migration needs an apply hook.
 		field.String("drop_optional").
-			DefaultFunc(uuid.NewString),
-		// deleting the `address` column.
+			DefaultFunc(func() string { return uuid.New().String() }),
+		// The entv1 `address` column is dropped.
 	}
 }
 
 func (User) Edges() []ent.Edge {
 	return []ent.Edge{
-		// Edge(children<-M2O->parent) to be dropped.
-		// Edge(spouse<-O2O->spouse) to be dropped.
+		// The entv1 children/parent and spouse edges are dropped.
 		edge.To("car", Car.Type),
-		// New edges to added.
 		edge.To("pets", Pet.Type).
 			StorageKey(edge.Column("owner_id"), edge.Symbol("user_pet_id")).
 			Unique(),
@@ -146,8 +128,7 @@ func (User) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("description").
 			Annotations(entsql.Prefix(100)),
-		// Deleting old indexes (name, address),
-		// and defining a new one.
+		// The entv1 (name, address) index is dropped.
 		index.Fields("phone", "age").
 			Unique(),
 		index.Fields("age").
@@ -156,17 +137,17 @@ func (User) Indexes() []ent.Index {
 			Annotations(
 				entsql.IndexTypes(map[string]string{}),
 			),
-		// For PostgreSQL, we can include in the index non-key columns.
+		// Included non-key columns are PostgreSQL only.
 		index.Fields("workplace").
 			Annotations(
 				entsql.IncludeColumns("nickname"),
 			),
-		// For PostgreSQL and SQLite, users can define partial indexes.
+		// Partial indexes are PostgreSQL and SQLite only.
 		index.Fields("phone").
 			Annotations(
 				entsql.IndexWhere(`active AND "phone" <> ''`),
 			),
-		// For PostgreSQL, operator classes can be configured for each field.
+		// Operator classes are PostgreSQL only.
 		index.Fields("age", "phone").
 			Annotations(
 				entsql.OpClassColumn("phone", "bpchar_pattern_ops"),
@@ -178,7 +159,6 @@ type Car struct {
 	ent.Schema
 }
 
-// Annotations of the Car.
 func (Car) Annotations() []schema.Annotation {
 	return []schema.Annotation{
 		entsql.Annotation{Table: "Car"},
@@ -198,16 +178,13 @@ func (Car) Edges() []ent.Edge {
 		edge.From("owner", User.Type).
 			Ref("car").
 			Unique().
-			// Make the M20 edge from nullable to required edge.
-			// Requires column and foreign-key migration.
+			// Optional in entv1, so this needs a column and foreign-key migration.
 			Required(),
 	}
 }
 
-// Group schema.
 type Group struct{ ent.Schema }
 
-// Blog schema.
 type Blog struct{ ent.Schema }
 
 func (Blog) Fields() []ent.Field {
@@ -229,7 +206,6 @@ func (Blog) Edges() []ent.Edge {
 	}
 }
 
-// Pet schema.
 type Pet struct {
 	ent.Schema
 }

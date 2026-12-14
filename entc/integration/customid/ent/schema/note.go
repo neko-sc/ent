@@ -4,7 +4,8 @@
 package schema
 
 import (
-	"github.com/google/uuid"
+	"uuid"
+
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/schema/edge"
 	"github.com/neko-sc/ent/schema/field"
@@ -12,12 +13,10 @@ import (
 
 type NoteID string
 
-// Note holds the schema definition for the Note entity.
 type Note struct {
 	ent.Schema
 }
 
-// Fields of the Note.
 func (Note) Fields() []ent.Field {
 	return []ent.Field{
 		field.StringAs[NoteID]("id").
@@ -26,14 +25,13 @@ func (Note) Fields() []ent.Field {
 			Unique().
 			Immutable().
 			DefaultFunc(func() NoteID {
-				return NoteID(uuid.NewString())
+				return NoteID(uuid.New().String())
 			}),
 		field.String("text").
 			Optional(),
 	}
 }
 
-// Edges of the Note.
 func (Note) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("children", Note.Type).

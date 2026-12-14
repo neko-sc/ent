@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 	time2 "time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect/sql"
 	"github.com/neko-sc/ent/entc/integration/edgefield/ent/car"
@@ -107,7 +107,7 @@ func (*Rental) scanValues(columns []string) ([]any, error) {
 		case rental.FieldDate:
 			values[i] = new(*time2.Time)
 		case rental.FieldCarID:
-			values[i] = new(uuid.UUID)
+			values[i] = new(*uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -145,10 +145,11 @@ func (_m *Rental) assignValues(columns []string, values []any) error {
 				_m.UserID = **value
 			}
 		case rental.FieldCarID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
+
+			if value, ok := values[i].(**uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field car_id", values[i])
-			} else if value != nil {
-				_m.CarID = *value
+			} else if value != nil && *value != nil {
+				_m.CarID = **value
 			}
 		}
 	}

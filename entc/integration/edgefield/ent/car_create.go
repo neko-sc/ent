@@ -9,8 +9,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect"
 	"github.com/neko-sc/ent/dialect/sql"
@@ -179,7 +179,7 @@ func (_c *CarCreate) createSpec() (*Car, *sqlgraph.CreateSpec, error) {
 	_spec.OnConflict = _c.conflict
 
 	if value, ok := _c.mutation.insert.ID.Get(); ok {
-		_spec.ID.Value = &value
+		_spec.ID.Value = value
 	}
 
 	if value, ok := _c.mutation.insert.Number.Get(); ok {

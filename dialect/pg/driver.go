@@ -23,9 +23,11 @@ import (
 )
 
 type Driver struct {
-	pool         *pgxpool.Pool
-	databaseOnce sync.Once
-	database     *sql.DB
+	pool     *pgxpool.Pool
+	database struct {
+		once  sync.Once
+		value *sql.DB
+	}
 	capabilities dialect.Capabilities
 }
 
@@ -49,11 +51,13 @@ func OpenConfig(ctx context.Context, config *pgxpool.Config, options ...Option) 
 	if err != nil {
 		return nil, mapError(err)
 	}
+
 	var version int
 	if err := pool.QueryRow(ctx, "SELECT current_setting('server_version_num')::int").Scan(&version); err != nil {
 		pool.Close()
 		return nil, mapError(err)
 	}
+
 	detected := func(d *Driver) {
 		d.capabilities.ReturningOld = version >= 180000
 		d.capabilities.ConflictDoSelect = version >= 190000
@@ -73,8 +77,8 @@ func NewDriver(pool *pgxpool.Pool, options ...Option) *Driver {
 func (d *Driver) Pool() *pgxpool.Pool { return d.pool }
 
 func (d *Driver) DB() *sql.DB {
-	d.databaseOnce.Do(func() { d.database = stdlib.OpenDBFromPool(d.pool) })
-	return d.database
+	d.database.once.Do(func() { d.database.value = stdlib.OpenDBFromPool(d.pool) })
+	return d.database.value
 }
 
 func (d *Driver) Dialect() dialect.Dialect { return dialect.Postgres }
@@ -93,6 +97,7 @@ func (d *Driver) Exec(ctx context.Context, query string, arguments []any) (diale
 		tag, err := d.pool.Exec(ctx, query, arguments...)
 		return result{tag}, mapError(err)
 	}
+
 	connection, err := d.pool.Acquire(ctx)
 	if err != nil {
 		return nil, mapError(err)
@@ -102,6 +107,7 @@ func (d *Driver) Exec(ctx context.Context, query string, arguments []any) (diale
 		connection.Release()
 		return nil, err
 	}
+
 	tag, err := connection.Exec(ctx, query, arguments...)
 	err = errors.Join(mapError(err), cleanup())
 	connection.Release()
@@ -117,6 +123,7 @@ func (d *Driver) Query(ctx context.Context, query string, arguments []any) (dial
 		}
 		return &rows{Rows: native}, nil
 	}
+
 	connection, err := d.pool.Acquire(ctx)
 	if err != nil {
 		return nil, mapError(err)
@@ -126,12 +133,14 @@ func (d *Driver) Query(ctx context.Context, query string, arguments []any) (dial
 		connection.Release()
 		return nil, err
 	}
+
 	native, err := connection.Query(ctx, query, arguments...)
 	if err != nil {
 		err = errors.Join(mapError(err), cleanup())
 		connection.Release()
 		return nil, err
 	}
+
 	return &rows{Rows: native, cleanup: func() error {
 		err := cleanup()
 		connection.Release()
@@ -161,6 +170,7 @@ func (d *Driver) BeginTx(ctx context.Context, options *dialect.TxOptions) (diale
 			transactionOptions.AccessMode = pgx.ReadOnly
 		}
 	}
+
 	native, err := d.pool.BeginTx(ctx, transactionOptions)
 	if err != nil {
 		return nil, mapError(err)
@@ -200,11 +210,11 @@ func (t *Tx) Rollback() error {
 	return mapError(t.native.Rollback(ctx))
 }
 
-// nativeArguments wraps the array arguments in anyArray, which pgx encodes as PostgreSQL arrays.
 func nativeArguments(arguments []any) []any {
 	if !slices.ContainsFunc(arguments, func(argument any) bool { _, ok := argument.(entsql.ArrayArgument); return ok }) {
 		return arguments
 	}
+
 	wrapped := slices.Clone(arguments)
 	for index, argument := range wrapped {
 		if elements, ok := argument.(entsql.ArrayArgument); ok {
@@ -214,8 +224,7 @@ func nativeArguments(arguments []any) []any {
 	return wrapped
 }
 
-// anyArray encodes through the array codec when pgx knows the parameter type. Arrays of unregistered
-// types, such as native enums, have no codec and fall back to Value.
+// anyArray encodes through the pgx array codec and falls back to Value for unregistered types such as native enums.
 type anyArray []any
 
 func (a anyArray) Dimensions() []pgtype.ArrayDimension { return pgtype.FlatArray[any](a).Dimensions() }
@@ -224,8 +233,7 @@ func (a anyArray) Index(index int) any { return a[index] }
 
 func (a anyArray) IndexType() any { return nil }
 
-// Value returns a pointer slice typed by the first non-nil converted element, which pgx encodes
-// in the text format that every array type accepts.
+// Value returns a pointer slice typed by the first non-nil element, which pgx encodes in the text format every array type accepts.
 func (a anyArray) Value() (driver.Value, error) {
 	var values reflect.Value
 	for index, element := range a {
@@ -246,6 +254,7 @@ func (a anyArray) Value() (driver.Value, error) {
 		pointer.Elem().Set(reflect.ValueOf(converted))
 		values.Index(index).Set(pointer)
 	}
+
 	if !values.IsValid() {
 		return make([]*string, len(a)), nil
 	}
@@ -258,9 +267,11 @@ func (r result) RowsAffected() (int64, error) { return r.CommandTag.RowsAffected
 
 type rows struct {
 	pgx.Rows
-	cleanup     func() error
-	closeError  error
-	closed      bool
+	cleanup func() error
+	close   struct {
+		done bool
+		err  error
+	}
 	targets     []any
 	adaptations []scanAdaptation
 }
@@ -274,6 +285,10 @@ type scanAdaptation struct {
 }
 
 func (r *rows) Columns() ([]string, error) {
+	if err := r.Err(); err != nil {
+		return nil, err
+	}
+
 	descriptions := r.FieldDescriptions()
 	columns := make([]string, len(descriptions))
 	for index, description := range descriptions {
@@ -288,10 +303,12 @@ func (r *rows) Scan(destinations ...any) error {
 	if len(destinations) != len(descriptions) {
 		return mapError(r.Rows.Scan(destinations...))
 	}
+
 	if len(r.targets) != len(destinations) {
 		r.targets = make([]any, len(destinations))
 		r.adaptations = make([]scanAdaptation, len(destinations))
 	}
+
 	for index, destination := range destinations {
 		adaptation := &r.adaptations[index]
 		if destinationType := reflect.TypeOf(destination); adaptation.destinationType != destinationType {
@@ -319,9 +336,11 @@ func (r *rows) Scan(destinations ...any) error {
 			r.targets[index] = destination
 		}
 	}
+
 	if err := r.Rows.Scan(r.targets...); err != nil {
 		return mapError(err)
 	}
+
 	for index, destination := range destinations {
 		adaptation := &r.adaptations[index]
 		if adaptation.interfaceValue {
@@ -366,14 +385,14 @@ func (r *rows) Next() bool {
 	return false
 }
 
-func (r *rows) Err() error { return errors.Join(mapError(r.Rows.Err()), r.closeError) }
+func (r *rows) Err() error { return errors.Join(mapError(r.Rows.Err()), r.close.err) }
 
 func (r *rows) Close() error {
-	if !r.closed {
-		r.closed = true
+	if !r.close.done {
+		r.close.done = true
 		r.Rows.Close()
 		if r.cleanup != nil {
-			r.closeError = r.cleanup()
+			r.close.err = r.cleanup()
 		}
 	}
 	return r.Err()
@@ -404,6 +423,7 @@ func setVars(ctx context.Context, connection executor, local bool) (func() error
 	if len(variables) == 0 {
 		return cleanup, nil
 	}
+
 	var statement strings.Builder
 	statement.WriteString("SELECT ")
 	arguments := make([]any, 0, 3*len(variables))
@@ -414,9 +434,11 @@ func setVars(ctx context.Context, connection executor, local bool) (func() error
 		fmt.Fprintf(&statement, "set_config($%d, $%d, $%d)", 3*index+1, 3*index+2, 3*index+3)
 		arguments = append(arguments, variable[0], variable[1], local)
 	}
+
 	if _, err := connection.Exec(ctx, statement.String(), arguments...); err != nil {
 		return nil, mapError(err)
 	}
+
 	if !local {
 		for _, variable := range variables {
 			reset = append(reset, "RESET "+pgx.Identifier{variable[0]}.Sanitize())

@@ -8,8 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 type Dialect string
@@ -76,6 +75,7 @@ func Debug(d Driver, logger ...func(...any)) Driver {
 	if len(logger) == 1 {
 		logf = logger[0]
 	}
+
 	return &DebugDriver{d, func(_ context.Context, values ...any) { logf(values...) }}
 }
 
@@ -100,7 +100,8 @@ func (d *DebugDriver) BeginTx(ctx context.Context, opts *TxOptions) (Tx, error) 
 	if err != nil {
 		return nil, err
 	}
-	id := uuid.NewString()
+
+	id := uuid.New().String()
 	d.log(ctx, fmt.Sprintf("driver.BeginTx(%s): started", id))
 	return &DebugTx{tx, id, d.log, ctx}, nil
 }

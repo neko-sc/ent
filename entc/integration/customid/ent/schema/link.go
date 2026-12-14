@@ -14,15 +14,13 @@ type LinkInformation struct {
 	Link string
 }
 
-// Link holds the schema definition for the Link entity.
 type Link struct {
 	ent.Schema
 }
 
-// Fields of the IntSid.
 func (Link) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID[uuidc.UUIDC]("id").DefaultFunc(uuidc.NewUUIDC),
+		field.UUIDAs[uuidc.UUIDC]("id").DefaultFunc(uuidc.NewUUIDC),
 		field.JSON[map[string]LinkInformation]("link_information").
 			Default(map[string]LinkInformation{
 				"ent": {

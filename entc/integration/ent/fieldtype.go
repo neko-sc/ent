@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 	time2 "time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent/dialect/sql"
 	sql2 "github.com/neko-sc/ent/dialect/sql"
 	"github.com/neko-sc/ent/entc/integration/ent/fieldtype"
@@ -175,8 +175,6 @@ func (*FieldType) scanValues(columns []string) ([]any, error) {
 			values[i] = &sql.NullScanner{S: new(sql2.NullBool)}
 		case fieldtype.FieldNullStr:
 			values[i] = &sql.NullScanner{S: new(sql2.NullString)}
-		case fieldtype.FieldNillableUUID:
-			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case fieldtype.FieldRawData, fieldtype.FieldSensitive:
 			values[i] = new(*[]byte)
 		case fieldtype.FieldState:
@@ -229,6 +227,8 @@ func (*FieldType) scanValues(columns []string) ([]any, error) {
 			values[i] = new(*uint64)
 		case fieldtype.FieldOptionalUint8:
 			values[i] = new(*uint8)
+		case fieldtype.FieldOptionalUUID, fieldtype.FieldNillableUUID:
+			values[i] = new(*uuid.UUID)
 		case fieldtype.FieldStrings:
 			values[i] = new([]byte)
 		case fieldtype.FieldPriority:
@@ -257,8 +257,6 @@ func (*FieldType) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql2.NullString)
 		case fieldtype.FieldDeletedAt:
 			values[i] = new(sql2.NullTime)
-		case fieldtype.FieldOptionalUUID:
-			values[i] = new(uuid.UUID)
 		case fieldtype.ForeignKeys[0]: // file_field
 			values[i] = new(*int)
 		default:
@@ -663,17 +661,18 @@ func (_m *FieldType) assignValues(columns []string, values []any) error {
 				_m.Priority = *value
 			}
 		case fieldtype.FieldOptionalUUID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
+
+			if value, ok := values[i].(**uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field optional_uuid", values[i])
-			} else if value != nil {
-				_m.OptionalUUID = *value
+			} else if value != nil && *value != nil {
+				_m.OptionalUUID = **value
 			}
 		case fieldtype.FieldNillableUUID:
-			if value, ok := values[i].(*sql.NullScanner); !ok {
+
+			if value, ok := values[i].(**uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field nillable_uuid", values[i])
-			} else if value.Valid {
-				_m.NillableUUID = new(uuid.UUID)
-				*_m.NillableUUID = *value.S.(*uuid.UUID)
+			} else if value != nil && *value != nil {
+				_m.NillableUUID = *value
 			}
 		case fieldtype.FieldStrings:
 			if value, ok := values[i].(*[]byte); !ok {

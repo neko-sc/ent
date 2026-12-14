@@ -10,6 +10,7 @@ import (
 	"math"
 	"reflect"
 	"time"
+	"uuid"
 
 	sef "github.com/neko-sc/sef/go"
 )
@@ -54,29 +55,47 @@ const (
 	keyBytes
 	keyTime
 	keySEF
+	keyUUID
 )
 
 func encodeKeyValue(destination []byte, value any) ([]byte, error) {
-	if value != nil && reflect.ValueOf(value).Kind() == reflect.Pointer && reflect.ValueOf(value).IsNil() {
+	reflected := reflect.ValueOf(value)
+	for reflected.Kind() == reflect.Pointer || reflected.Kind() == reflect.Interface {
+		reflected = reflected.Elem()
+	}
+	if !reflected.IsValid() {
 		return append(destination, keyNil), nil
 	}
-	if valuer, ok := value.(driver.Valuer); ok {
+
+	value = reflected.Interface()
+	if id, ok := value.(uuid.UUID); ok {
+		return append(append(destination, keyUUID), id[:]...), nil
+	}
+
+	valuer, ok := value.(driver.Valuer)
+	if !ok && reflect.PointerTo(reflected.Type()).Implements(reflect.TypeFor[driver.Valuer]()) {
+		pointer := reflect.New(reflected.Type())
+		pointer.Elem().Set(reflected)
+		valuer = pointer.Interface().(driver.Valuer)
+	}
+	if valuer != nil {
 		var err error
 		value, err = valuer.Value()
 		if err != nil {
 			return nil, err
 		}
+		if value == nil {
+			return append(destination, keyNil), nil
+		}
+		reflected = reflect.ValueOf(value)
 	}
-	if value == nil {
-		return append(destination, keyNil), nil
-	}
+
 	if timestamp, ok := value.(time.Time); ok {
 		//nolint:gosec // Preserve the signed seconds as their two's-complement bits.
 		destination = binary.LittleEndian.AppendUint64(append(destination, keyTime), uint64(timestamp.Unix()))
 		//nolint:gosec // Nanosecond is bounded to [0, 999999999].
 		return binary.LittleEndian.AppendUint32(destination, uint32(timestamp.Nanosecond())), nil
 	}
-	reflected := reflect.ValueOf(value)
 	switch reflected.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		//nolint:gosec // Preserve signed integers as their two's-complement bits.
@@ -99,6 +118,7 @@ func encodeKeyValue(destination []byte, value any) ([]byte, error) {
 			return append(destination, reflected.Bytes()...), nil
 		}
 	}
+
 	encoded, err := sef.Marshal(value)
 	if err != nil {
 		return nil, err

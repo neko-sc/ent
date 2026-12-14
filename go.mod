@@ -5,7 +5,6 @@ go 1.27.0
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.0
 	github.com/go-openapi/inflect v0.19.0
-	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/mattn/go-sqlite3 v1.14.28
 	github.com/ncruces/go-sqlite3 v0.35.4

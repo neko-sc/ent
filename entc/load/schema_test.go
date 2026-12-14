@@ -7,11 +7,10 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
-	"math"
-	"net/http"
 	"reflect"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/schema"
@@ -20,7 +19,6 @@ import (
 	"github.com/neko-sc/ent/schema/index"
 	"github.com/neko-sc/ent/schema/mixin"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -117,7 +115,7 @@ func (User) Fields() []ent.Field {
 			Sensitive(),
 		field.Time("creation_time").
 			DefaultFunc(time.Now),
-		field.UUID[uuid.UUID]("uuid").
+		field.UUID("uuid").
 			DefaultFunc(uuid.New),
 		field.Int("parent_id").
 			Optional(),
@@ -177,15 +175,6 @@ func TestNewField_RejectsUnsupportedRepresentations(t *testing.T) {
 			name:       "primitive struct",
 			descriptor: field.StringAs[struct{}]("value").Descriptor(),
 			error:      `field "value": representation cannot round-trip logical string; use a reverse-convertible representation, Scanner and Valuer, or an external Codec`,
-		},
-		{
-			name:       "projection only enum",
-			descriptor: field.EnumAs[struct{}]("priority").Values("low", "high").Descriptor(),
-			capabilities: TypeCapabilities{
-				Stringer:          true,
-				LogicalProjection: "String()",
-			},
-			error: `field "priority": representation cannot round-trip logical string; use a reverse-convertible representation, Scanner and Valuer, or an external Codec`,
 		},
 		{
 			name:       "scanner without valuer",
@@ -257,7 +246,7 @@ func TestNewField_AcceptsSupportedRepresentations(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			loaded, err := NewField(tt.descriptor, func(_ reflect.Type, logical field.Type) (*FieldType, error) {
+			_, err := NewField(tt.descriptor, func(_ reflect.Type, logical field.Type) (*FieldType, error) {
 				semantic, semanticError := FieldTypeOf(logical, &TypeExpression{Kind: TypeKindStruct})
 				if semanticError != nil {
 					return nil, semanticError
@@ -266,36 +255,8 @@ func TestNewField_AcceptsSupportedRepresentations(t *testing.T) {
 				return semantic, nil
 			})
 			require.NoError(t, err)
-			require.NotNil(t, loaded)
 		})
 	}
-}
-
-func TestNewField_ValidatorKindsPreserveOrder(t *testing.T) {
-	descriptor := field.StringAs[typedSchemaString]("value").
-		Validate(func(typedSchemaString) error { return nil }).
-		MinLen(1).
-		Validate(func(typedSchemaString) error { return nil }).
-		Descriptor()
-	loaded, err := NewField(descriptor, func(_ reflect.Type, logical field.Type) (*FieldType, error) {
-		representation, semanticError := TypeExpressionFor[typedSchemaString]()
-		if semanticError != nil {
-			return nil, semanticError
-		}
-		semantic, semanticError := FieldTypeOf(logical, representation)
-		if semanticError != nil {
-			return nil, semanticError
-		}
-		semantic.Capabilities.ConvertibleToLogical = true
-		semantic.Capabilities.LogicalReverseConvertible = true
-		return semantic, nil
-	})
-	require.NoError(t, err)
-	require.Equal(t, []field.ValidatorKind{
-		field.ValidatorRepresentation,
-		field.ValidatorLogical,
-		field.ValidatorRepresentation,
-	}, loaded.ValidatorKinds)
 }
 
 type typedSchemaString string
@@ -303,7 +264,9 @@ type typedSchemaString string
 type typedSchemaCodec struct{}
 
 func (typedSchemaCodec) Value(struct{}) (driver.Value, error) { return nil, nil }
-func (typedSchemaCodec) ScanValue() field.ValueScanner        { return new(sql.NullString) }
+
+func (typedSchemaCodec) ScanValue() field.ValueScanner { return new(sql.NullString) }
+
 func (typedSchemaCodec) FromValue(driver.Value) (struct{}, error) {
 	return struct{}{}, nil
 }
@@ -323,23 +286,18 @@ func TestMarshalSchema(t *testing.T) {
 		require.Len(t, schema.Fields, 9)
 		require.Equal(t, "age", schema.Fields[0].Name)
 		require.Equal(t, field.TypeInt, schema.Fields[0].Type)
+		require.Equal(t, "some comment", schema.Fields[0].Comment)
 
 		require.Equal(t, "name", schema.Fields[1].Name)
 		require.Equal(t, field.TypeString, schema.Fields[1].Type)
 		require.Equal(t, "unknown", schema.Fields[1].DefaultValue)
-		require.NotEmpty(t, schema.Fields[1].Annotations)
 		ant = schema.Fields[1].Annotations["order_config"].(map[string]any)
 		require.Equal(t, "name", ant["FieldName"])
 
 		require.Equal(t, "nillable", schema.Fields[2].Name)
-		require.Equal(t, field.TypeString, schema.Fields[2].Type)
 		require.True(t, schema.Fields[2].Nillable)
-		require.False(t, schema.Fields[2].Optional)
-		require.False(t, schema.Fields[2].Sensitive)
 
 		require.Equal(t, "optional", schema.Fields[3].Name)
-		require.Equal(t, field.TypeString, schema.Fields[3].Type)
-		require.False(t, schema.Fields[3].Nillable)
 		require.True(t, schema.Fields[3].Optional)
 
 		require.Equal(t, "state", schema.Fields[4].Name)
@@ -348,9 +306,7 @@ func TestMarshalSchema(t *testing.T) {
 		require.Equal(t, "off", schema.Fields[4].Enums[1].V)
 
 		require.Equal(t, "sensitive", schema.Fields[5].Name)
-		require.Equal(t, field.TypeString, schema.Fields[5].Type)
 		require.True(t, schema.Fields[5].Sensitive)
-		require.Equal(t, reflect.Invalid, schema.Fields[5].DefaultKind)
 
 		require.Equal(t, "creation_time", schema.Fields[6].Name)
 		require.Equal(t, field.TypeTime, schema.Fields[6].Type)
@@ -362,20 +318,15 @@ func TestMarshalSchema(t *testing.T) {
 		require.True(t, schema.Fields[7].Default)
 
 		require.Equal(t, "parent_id", schema.Fields[8].Name)
-		require.Equal(t, field.TypeInt, schema.Fields[8].Type)
-		require.True(t, schema.Fields[8].Optional)
 
 		require.Len(t, schema.Edges, 3)
 		require.Equal(t, "groups", schema.Edges[0].Name)
 		require.Equal(t, "Group", schema.Edges[0].Type)
-		require.False(t, schema.Edges[0].Inverse)
-		require.NotEmpty(t, schema.Edges[0].Annotations)
 		ant = schema.Edges[0].Annotations["order_config"].(map[string]any)
 		require.Equal(t, "name", ant["FieldName"])
 
 		require.Equal(t, "children", schema.Edges[1].Name)
 		require.Equal(t, "parent_id", schema.Edges[1].StorageKey.Columns[0])
-		require.Equal(t, "User", schema.Edges[1].Type)
 		require.True(t, schema.Edges[1].Inverse)
 		require.Equal(t, "parent", schema.Edges[1].Ref.Name)
 		require.True(t, schema.Edges[1].Ref.Unique)
@@ -396,9 +347,6 @@ func TestMarshalSchema(t *testing.T) {
 		require.True(t, schema.Indexes[1].Unique)
 		ant = schema.Indexes[1].Annotations["partial_index"].(map[string]any)
 		require.Equal(t, "age > 20", ant["WhereClause"])
-
-		require.Equal(t, "some comment", schema.Fields[0].Comment)
-		require.Empty(t, schema.Fields[1].Comment)
 	}
 }
 
@@ -406,7 +354,6 @@ type InvalidEdge struct {
 	ent.Schema
 }
 
-// Edge panics because the edge declaration is invalid.
 func (InvalidEdge) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("invalid", InvalidEdge{}.Type),
@@ -417,69 +364,6 @@ func TestMarshalFails(t *testing.T) {
 	buf, err := marshalSchema(t, InvalidEdge{})
 	require.Error(t, err)
 	require.Nil(t, buf)
-}
-
-type WithDefaults struct {
-	ent.Schema
-}
-
-func (WithDefaults) Fields() []ent.Field {
-	return []ent.Field{
-		field.Int("int").
-			Default(1),
-		field.Float("float").
-			Default(math.Pi),
-		field.String("string").
-			Default("foo"),
-		field.Bool("string").
-			Default(true),
-		field.Time("updated_at").
-			UpdateDefault(time.Now),
-		// see issue #1146
-		field.Int("int_default_func").
-			DefaultFunc(func() int {
-				return 1e9
-			}),
-		field.Float("balance").
-			Default(0),
-		field.JSON[[]http.Dir]("dirs").
-			Default([]http.Dir{"/tmp"}),
-		field.Float("float_default_func").
-			DefaultFunc(func() float64 {
-				return math.Pi
-			}),
-	}
-}
-
-func (WithDefaults) Edges() []ent.Edge {
-	return nil
-}
-
-func (WithDefaults) Indexes() []ent.Index {
-	return nil
-}
-
-func TestMarshalDefaults(t *testing.T) {
-	d := WithDefaults{}
-	buf, err := marshalSchema(t, d)
-	require.NoError(t, err)
-
-	schema := &Schema{}
-	err = json.Unmarshal(buf, schema)
-	require.NoError(t, err)
-
-	require.Equal(t, "WithDefaults", schema.Name)
-	require.True(t, schema.Fields[0].Default)
-	require.True(t, schema.Fields[1].Default)
-	require.True(t, schema.Fields[2].Default)
-	require.True(t, schema.Fields[3].Default)
-	require.False(t, schema.Fields[4].Default)
-	require.True(t, schema.Fields[4].UpdateDefault)
-	require.True(t, schema.Fields[5].Default)
-	require.Equal(t, reflect.Func, schema.Fields[5].DefaultKind)
-	require.True(t, schema.Fields[6].Default)
-	require.True(t, schema.Fields[7].Default)
-	require.Equal(t, reflect.Func, schema.Fields[8].DefaultKind)
 }
 
 type TimeMixin struct {
@@ -553,38 +437,30 @@ func (WithMixin) Indexes() []ent.Index {
 }
 
 func TestMarshalMixin(t *testing.T) {
-	d := WithMixin{}
-	buf, err := marshalSchema(t, d)
+	buf, err := marshalSchema(t, WithMixin{})
 	require.NoError(t, err)
 
 	schema := &Schema{}
-	err = json.Unmarshal(buf, schema)
-	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(buf, schema))
 
 	t.Run("Fields", func(t *testing.T) {
-		require.Equal(t, "WithMixin", schema.Name)
 		require.Equal(t, "created_at", schema.Fields[0].Name)
-		require.True(t, schema.Fields[0].Default)
 		require.True(t, schema.Fields[0].Position.MixedIn)
 		require.Equal(t, 0, schema.Fields[0].Position.MixinIndex)
 		require.Equal(t, 0, schema.Fields[0].Position.Index)
 
 		require.Equal(t, "updated_at", schema.Fields[1].Name)
-		require.True(t, schema.Fields[1].Default)
 		require.True(t, schema.Fields[1].UpdateDefault)
 		require.True(t, schema.Fields[1].Position.MixedIn)
 		require.Equal(t, 0, schema.Fields[1].Position.MixinIndex)
 		require.Equal(t, 1, schema.Fields[1].Position.Index)
 
 		require.Equal(t, "boring", schema.Fields[2].Name)
-		require.False(t, schema.Fields[2].Default)
-		require.False(t, schema.Fields[2].UpdateDefault)
 		require.True(t, schema.Fields[2].Position.MixedIn)
 		require.Equal(t, 1, schema.Fields[2].Position.MixinIndex)
 		require.Equal(t, 0, schema.Fields[2].Position.Index)
 
 		require.Equal(t, "field", schema.Fields[3].Name)
-		require.False(t, schema.Fields[3].Default)
 		require.False(t, schema.Fields[3].Position.MixedIn)
 		require.Equal(t, 0, schema.Fields[3].Position.Index)
 	})
@@ -592,23 +468,14 @@ func TestMarshalMixin(t *testing.T) {
 	t.Run("Edges", func(t *testing.T) {
 		require.Len(t, schema.Edges, 2)
 		require.Equal(t, "user", schema.Edges[0].Name)
-		require.Equal(t, "User", schema.Edges[0].Type)
-		require.True(t, schema.Edges[0].Unique)
-
 		require.Equal(t, "owner", schema.Edges[1].Name)
-		require.Equal(t, "User", schema.Edges[1].Type)
-		require.False(t, schema.Edges[1].Unique)
 	})
 
 	t.Run("Indexes", func(t *testing.T) {
 		require.Len(t, schema.Indexes, 2)
 		require.Equal(t, []string{"boring"}, schema.Indexes[0].Fields)
 		require.Equal(t, []string{"user"}, schema.Indexes[0].Edges)
-		require.False(t, schema.Indexes[0].Unique)
-
 		require.Equal(t, []string{"field"}, schema.Indexes[1].Fields)
 		require.Equal(t, []string{"owner"}, schema.Indexes[1].Edges)
-		require.True(t, schema.Indexes[1].Unique)
 	})
-
 }

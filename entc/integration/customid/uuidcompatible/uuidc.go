@@ -4,9 +4,9 @@
 package uuidc
 
 import (
+	"database/sql"
 	"database/sql/driver"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 type UUIDC struct {
@@ -20,9 +20,16 @@ func NewUUIDC() UUIDC {
 }
 
 func (u *UUIDC) Scan(src any) error {
-	return u.uuid.Scan(src)
+	var id sql.Null[uuid.UUID]
+	if err := id.Scan(src); err != nil {
+		return err
+	}
+	if id.Valid {
+		u.uuid = id.V
+	}
+	return nil
 }
 
 func (u UUIDC) Value() (driver.Value, error) {
-	return u.uuid.Value()
+	return u.uuid.String(), nil
 }

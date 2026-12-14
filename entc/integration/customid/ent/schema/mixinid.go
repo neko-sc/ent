@@ -4,39 +4,35 @@
 package schema
 
 import (
-	"github.com/google/uuid"
+	"uuid"
+
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/schema/field"
 	"github.com/neko-sc/ent/schema/index"
 	"github.com/neko-sc/ent/schema/mixin"
 )
 
-// BaseMixin holds the schema definition for the BaseMixin entity.
 type BaseMixin struct {
 	mixin.Schema
 }
 
-// Fields of the Mixin.
 func (BaseMixin) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID[uuid.UUID]("id").DefaultFunc(uuid.New),
+		field.UUID("id").DefaultFunc(uuid.New),
 		field.String("some_field"),
 	}
 }
 
-// MixinID holds the schema definition for the MixinID entity.
 type MixinID struct {
 	ent.Schema
 }
 
-// Fields of the MixinID.
 func (MixinID) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("mixin_field"),
 	}
 }
 
-// Indexes of the MixinID
 func (MixinID) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("id"),
@@ -46,7 +42,6 @@ func (MixinID) Indexes() []ent.Index {
 	}
 }
 
-// Mixin of MixinID
 func (MixinID) Mixin() []ent.Mixin {
 	return []ent.Mixin{
 		BaseMixin{},

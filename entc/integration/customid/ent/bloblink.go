@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 	time2 "time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/neko-sc/ent"
 	"github.com/neko-sc/ent/dialect/sql"
 	"github.com/neko-sc/ent/entc/integration/customid/ent/blob"
@@ -102,7 +102,7 @@ func (*BlobLink) scanValues(columns []string) ([]any, error) {
 		case bloblink.FieldCreatedAt:
 			values[i] = new(*time2.Time)
 		case bloblink.FieldBlobID, bloblink.FieldLinkID:
-			values[i] = new(uuid.UUID)
+			values[i] = new(*uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -126,16 +126,18 @@ func (_m *BlobLink) assignValues(columns []string, values []any) error {
 				_m.CreatedAt = **value
 			}
 		case bloblink.FieldBlobID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
+
+			if value, ok := values[i].(**uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field blob_id", values[i])
-			} else if value != nil {
-				_m.BlobID = *value
+			} else if value != nil && *value != nil {
+				_m.BlobID = **value
 			}
 		case bloblink.FieldLinkID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
+
+			if value, ok := values[i].(**uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field link_id", values[i])
-			} else if value != nil {
-				_m.LinkID = *value
+			} else if value != nil && *value != nil {
+				_m.LinkID = **value
 			}
 		}
 	}
